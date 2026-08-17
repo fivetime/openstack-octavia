@@ -166,6 +166,8 @@ bind {{ lb_vip_address }}:{{ listener.protocol_port }} {{
     use_backend {{ l7policy.redirect_pool.id }}:{{ listener.id }} if{{ l7rule_list_macro(l7policy) }}
     {% elif l7policy.action == constants.L7POLICY_ACTION_REDIRECT_PREFIX %}
     redirect {{- redirect_http_code_opt }} prefix {{ l7policy.redirect_prefix }} if{{ l7rule_list_macro(l7policy) }}
+    {% elif l7policy.action == constants.L7POLICY_ACTION_REDIRECT_SCHEME %}
+    redirect {{- redirect_http_code_opt }} scheme https if{{ l7rule_list_macro(l7policy) }}
     {% endif %}
 {% endmacro %}
 

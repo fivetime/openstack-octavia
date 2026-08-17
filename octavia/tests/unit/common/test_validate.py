@@ -130,6 +130,21 @@ class TestValidations(base.TestCase):
         self.assertIsNone(s_l7p['redirect_pool_id'])
         self.assertNotIn('redirect_pool', s_l7p.keys())
 
+    def test_sanitize_l7policy_api_args_action_rdr_scheme(self):
+        l7p = {'action': constants.L7POLICY_ACTION_REDIRECT_SCHEME,
+               'redirect_url': 'http://www.example.com/',
+               'redirect_prefix': 'http://www.example.com/',
+               'redirect_pool_id': 'test-pool',
+               'redirect_pool': {
+                   'protocol': constants.PROTOCOL_HTTP,
+                   'lb_algorithm': constants.LB_ALGORITHM_ROUND_ROBIN}}
+        s_l7p = validate.sanitize_l7policy_api_args(l7p)
+        self.assertIsNone(s_l7p['redirect_url'])
+        self.assertIsNone(s_l7p['redirect_prefix'])
+        self.assertIsNone(s_l7p['redirect_pool_id'])
+        self.assertNotIn('redirect_pool', s_l7p.keys())
+        self.assertEqual(302, s_l7p['redirect_http_code'])
+
     def test_sanitize_l7policy_api_args_action_rdr_pool_id(self):
         l7p = {'action': constants.L7POLICY_ACTION_REDIRECT_TO_POOL,
                'redirect_url': 'http://www.example.com/',

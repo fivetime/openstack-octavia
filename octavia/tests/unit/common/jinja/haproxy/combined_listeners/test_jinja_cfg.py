@@ -1901,6 +1901,12 @@ class TestHaproxyCfg(base.TestCase):
         ret = self.jinja_cfg._transform_l7policy(in_l7policy, {}, False)
         self.assertEqual(sample_configs_combined.RET_L7POLICY_8, ret)
 
+    def test_transform_l7policy_redirect_scheme(self):
+        in_l7policy = sample_configs_combined.sample_l7policy_tuple(
+            'sample_l7policy_id_9', sample_policy=9)
+        ret = self.jinja_cfg._transform_l7policy(in_l7policy, {}, False)
+        self.assertEqual(sample_configs_combined.RET_L7POLICY_9, ret)
+
     def test_transform_l7policy_disabled_rule(self):
         in_l7policy = sample_configs_combined.sample_l7policy_tuple(
             'sample_l7policy_id_6', sample_policy=6)

@@ -279,6 +279,13 @@ def sanitize_l7policy_api_args(l7policy, create=False):
             if not l7policy.get('redirect_prefix'):
                 raise exceptions.InvalidL7PolicyArgs(
                     msg='redirect_prefix must not be None')
+        elif l7policy['action'] == constants.L7POLICY_ACTION_REDIRECT_SCHEME:
+            l7policy.update({'redirect_url': None})
+            l7policy.update({'redirect_pool_id': None})
+            l7policy.update({'redirect_prefix': None})
+            l7policy.pop('redirect_pool', None)
+            if not l7policy.get('redirect_http_code'):
+                l7policy.update({'redirect_http_code': 302})
         else:
             raise exceptions.InvalidL7PolicyAction(
                 action=l7policy['action'])

@@ -64,6 +64,37 @@ Redirect *http://www.example.com/* to *https://www.example.com/*
     openstack loadbalancer l7rule create --compare-type STARTS_WITH --type PATH --value / policy1
 
 
+.. _redirect-http-to-https-in-place:
+
+Redirect any HTTP request to HTTPS in place, preserving path and query
+------------------------------------------------------------------------
+**Scenario description**:
+
+* Load balancer *lb1* has been set up with a ``TERMINATED_HTTPS`` listener
+  *tls_listener* on TCP port 443, serving one or more domains under a
+  wildcard certificate.
+* *tls_listener* has been populated with a default pool, members, etc.
+* We want any HTTP request to TCP port 80 on *lb1* to be redirected to the
+  same host, path, and query parameters on HTTPS, without hardcoding a
+  destination URL (unlike ``REDIRECT_TO_URL`` or ``REDIRECT_PREFIX``).
+
+**Solution**:
+
+1. Create listener *http_listener* as an HTTP listener on *lb1* port 80.
+2. Set up an L7 Policy *policy1* on *http_listener* with action
+   ``REDIRECT_SCHEME``.
+3. Add an L7 Rule to *policy1* which matches all requests.
+
+
+**CLI commands**:
+
+.. code-block:: bash
+
+    openstack loadbalancer listener create --name http_listener --protocol HTTP --protocol-port 80 lb1
+    openstack loadbalancer l7policy create --action REDIRECT_SCHEME --name policy1 http_listener
+    openstack loadbalancer l7rule create --compare-type STARTS_WITH --type PATH --value / policy1
+
+
 .. _send-requests-to-static-pool:
 
 Send requests starting with /js or /images to *static_pool*
