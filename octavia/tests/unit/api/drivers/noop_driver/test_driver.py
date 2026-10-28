@@ -108,7 +108,8 @@ class TestNoopProviderDriver(base.TestCase):
             position=1,
             redirect_pool_id=self.pool_id,
             redirect_url='/hr',
-            rules=[self.ref_l7rule])
+            rules=[self.ref_l7rule],
+            reject_http_code=404)
 
         self.ref_listener = data_models.Listener(
             admin_state_up=False,

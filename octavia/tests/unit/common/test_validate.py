@@ -145,6 +145,31 @@ class TestValidations(base.TestCase):
         self.assertNotIn('redirect_pool', s_l7p.keys())
         self.assertEqual(301, s_l7p['redirect_http_code'])
 
+    def test_sanitize_l7policy_reject_http_code_partial_update(self):
+        for code in (None, 404, 500):
+            update = {'reject_http_code': code}
+            result = validate.sanitize_l7policy_api_args(
+                update.copy(), current_action=constants.L7POLICY_ACTION_REJECT)
+            self.assertEqual(update, result)
+
+    def test_sanitize_l7policy_reject_http_code_requires_reject(self):
+        self.assertRaises(
+            exceptions.InvalidL7PolicyArgs,
+            validate.sanitize_l7policy_api_args, {'reject_http_code': 404},
+            current_action=constants.L7POLICY_ACTION_REDIRECT_TO_URL)
+
+    def test_sanitize_l7policy_redirect_clears_reject_http_code(self):
+        for redirect in ({'redirect_url': 'https://example.com/'},
+                         {'redirect_prefix': 'https://example.com'},
+                         {'redirect_pool_id': 'test-pool'}):
+            with self.subTest(redirect=redirect):
+                result = validate.sanitize_l7policy_api_args(redirect.copy())
+                self.assertIsNone(result['reject_http_code'])
+                redirect['reject_http_code'] = 500
+                self.assertRaises(
+                    exceptions.InvalidL7PolicyArgs,
+                    validate.sanitize_l7policy_api_args, redirect)
+
     def test_sanitize_l7policy_api_args_action_rdr_pool_id(self):
         l7p = {'action': constants.L7POLICY_ACTION_REDIRECT_TO_POOL,
                'redirect_url': 'http://www.example.com/',

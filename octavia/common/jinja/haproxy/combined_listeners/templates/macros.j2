@@ -159,7 +159,11 @@ bind {{ lb_vip_address }}:{{ listener.protocol_port }} {{
         {% set redirect_http_code_opt = "" %}
     {% endif %}
     {% if l7policy.action == constants.L7POLICY_ACTION_REJECT %}
+    {% if l7policy.reject_http_code and l7policy.reject_http_code != 403 %}
+    http-request deny status {{ l7policy.reject_http_code }} if{{ l7rule_list_macro(l7policy) }}
+    {% else %}
     http-request deny if{{ l7rule_list_macro(l7policy) }}
+    {% endif %}
     {% elif l7policy.action == constants.L7POLICY_ACTION_REDIRECT_TO_URL %}
     redirect {{- redirect_http_code_opt }} location {{ l7policy.redirect_url }} if{{ l7rule_list_macro(l7policy) }}
     {% elif l7policy.action == constants.L7POLICY_ACTION_REDIRECT_TO_POOL and l7policy.redirect_pool.enabled %}

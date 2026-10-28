@@ -134,7 +134,10 @@ may also have an association to a back-end pool. Policies describe actions that
 should be taken by the load balancing software if all of the rules in the
 policy return true.
 
-See also: `Octavia API Reference <https://docs.openstack.org/api-ref/load-balancer/>`_
+See the `L7 policy API reference`_ for parameters and provider requirements.
+
+.. _L7 policy API reference:
+   https://docs.openstack.org/api-ref/load-balancer/v2/index.html#create-an-l7-policy
 
 Policy Logic
 ____________
@@ -152,7 +155,11 @@ If an L7 policy matches a given request, then that policy's action is executed.
 The following are the actions an L7 Policy may take:
 
 * ``REJECT``: The request is denied with an appropriate response code, and not
-  forwarded on to any back-end pool. When using ``REJECT`` policies based on
+  forwarded on to any back-end pool.
+  The default response code is 403.
+  Set ``reject_http_code`` to a value from 400 to 599 to select another code.
+  A value of ``null`` restores the default.
+  When using ``REJECT`` policies based on
   ``PATH`` rules, keep in mind that backend servers typically normalize paths,
   which could allow specially crafted requests (e.g. redundant slashes or
   path traversal) to bypass load balancer rejection rules if backend security

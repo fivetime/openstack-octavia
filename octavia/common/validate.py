@@ -247,7 +247,7 @@ def validate_l7rule_ssl_types(l7rule):
         raise exceptions.InvalidL7Rule(msg=msg)
 
 
-def sanitize_l7policy_api_args(l7policy, create=False):
+def sanitize_l7policy_api_args(l7policy, create=False, current_action=None):
     """Validate and make consistent L7Policy API arguments.
 
     This method is mainly meant to sanitize L7 Policy create and update
@@ -257,11 +257,14 @@ def sanitize_l7policy_api_args(l7policy, create=False):
     error if a redirect_url doesn't look like a URL.
 
     :param l7policy: The L7 Policy dictionary we are sanitizing / validating
+    :param current_action: The existing action for a partial update
     """
     if 'action' in l7policy.keys():
         if l7policy['action'] == constants.L7POLICY_ACTION_REJECT:
             l7policy.update({'redirect_url': None})
             l7policy.update({'redirect_pool_id': None})
+            l7policy.update({'redirect_prefix': None})
+            l7policy.update({'redirect_http_code': None})
             l7policy.pop('redirect_pool', None)
         elif l7policy['action'] == constants.L7POLICY_ACTION_REDIRECT_TO_URL:
             if not l7policy.get('redirect_url'):
@@ -332,6 +335,15 @@ def sanitize_l7policy_api_args(l7policy, create=False):
     # If we are creating, we need an action at this point
     if create and 'action' not in l7policy.keys():
         raise exceptions.InvalidL7PolicyAction(action='None')
+
+    action = l7policy.get('action', current_action)
+    if (l7policy.get('reject_http_code') is not None and
+            action != constants.L7POLICY_ACTION_REJECT):
+        raise exceptions.InvalidL7PolicyArgs(
+            msg='reject_http_code requires the REJECT action')
+    if ('action' in l7policy and
+            action != constants.L7POLICY_ACTION_REJECT):
+        l7policy['reject_http_code'] = None
 
     # See if we have anything left after that...
     if not l7policy.keys():

@@ -170,3 +170,26 @@ class TestL7PolicyPUT(base.BaseTypesTest):
         body = {"tags": [1, 2]}
         self.assertRaises(exc.InvalidInput, wsme_json.fromjson, self._type,
                           body)
+
+
+class TestL7PolicyRejectHTTPCode(base.BaseTypesTest):
+
+    def test_reject_http_code(self):
+        for policy_type in (l7policy_type.L7PolicyPOST,
+                            l7policy_type.L7PolicyPUT,
+                            l7policy_type.L7PolicySingleCreate):
+            body = {'action': constants.L7POLICY_ACTION_REJECT}
+            if policy_type is l7policy_type.L7PolicyPOST:
+                body['listener_id'] = uuidutils.generate_uuid()
+            policy = wsme_json.fromjson(policy_type, body)
+            self.assertIs(wsme_types.Unset, policy.reject_http_code)
+            for code in (None, 400, 404, 500, 599):
+                body['reject_http_code'] = code
+                with self.subTest(policy_type=policy_type, code=code):
+                    policy = wsme_json.fromjson(policy_type, body)
+                    self.assertEqual(code, policy.reject_http_code)
+            for code in (399, 600):
+                body['reject_http_code'] = code
+                with self.subTest(policy_type=policy_type, code=code):
+                    self.assertRaises(exc.InvalidInput, wsme_json.fromjson,
+                                      policy_type, body)

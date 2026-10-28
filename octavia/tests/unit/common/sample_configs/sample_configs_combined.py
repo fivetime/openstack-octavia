@@ -225,7 +225,8 @@ RET_L7POLICY_1 = {
     'redirect_prefix': None,
     'enabled': True,
     'l7rules': [RET_L7RULE_1],
-    'redirect_http_code': None}
+    'redirect_http_code': None,
+    'reject_http_code': None}
 
 RET_L7POLICY_2 = {
     'id': 'sample_l7policy_id_2',
@@ -235,7 +236,8 @@ RET_L7POLICY_2 = {
     'redirect_prefix': None,
     'enabled': True,
     'l7rules': [RET_L7RULE_2, RET_L7RULE_3],
-    'redirect_http_code': 302}
+    'redirect_http_code': 302,
+    'reject_http_code': None}
 
 RET_L7POLICY_3 = {
     'id': 'sample_l7policy_id_3',
@@ -245,7 +247,8 @@ RET_L7POLICY_3 = {
     'redirect_prefix': None,
     'enabled': True,
     'l7rules': [RET_L7RULE_4, RET_L7RULE_5],
-    'redirect_http_code': None}
+    'redirect_http_code': None,
+    'reject_http_code': None}
 
 RET_L7POLICY_4 = {
     'id': 'sample_l7policy_id_4',
@@ -255,7 +258,8 @@ RET_L7POLICY_4 = {
     'redirect_prefix': None,
     'enabled': True,
     'l7rules': [],
-    'redirect_http_code': None}
+    'redirect_http_code': None,
+    'reject_http_code': None}
 
 RET_L7POLICY_5 = {
     'id': 'sample_l7policy_id_5',
@@ -265,7 +269,8 @@ RET_L7POLICY_5 = {
     'redirect_prefix': None,
     'enabled': False,
     'l7rules': [RET_L7RULE_5],
-    'redirect_http_code': None}
+    'redirect_http_code': None,
+    'reject_http_code': None}
 
 RET_L7POLICY_6 = {
     'id': 'sample_l7policy_id_6',
@@ -275,7 +280,8 @@ RET_L7POLICY_6 = {
     'redirect_prefix': None,
     'enabled': True,
     'l7rules': [],
-    'redirect_http_code': None}
+    'redirect_http_code': None,
+    'reject_http_code': None}
 
 RET_L7POLICY_7 = {
     'id': 'sample_l7policy_id_7',
@@ -285,7 +291,8 @@ RET_L7POLICY_7 = {
     'redirect_prefix': 'https://example.com',
     'enabled': True,
     'l7rules': [RET_L7RULE_2, RET_L7RULE_3],
-    'redirect_http_code': 302}
+    'redirect_http_code': 302,
+    'reject_http_code': None}
 
 RET_L7POLICY_8 = {
     'id': 'sample_l7policy_id_8',
@@ -295,7 +302,8 @@ RET_L7POLICY_8 = {
     'redirect_prefix': None,
     'enabled': True,
     'l7rules': [RET_L7RULE_2, RET_L7RULE_3],
-    'redirect_http_code': None}
+    'redirect_http_code': None,
+    'reject_http_code': None}
 
 RET_L7POLICY_9 = {
     'id': 'sample_l7policy_id_9',
@@ -305,7 +313,8 @@ RET_L7POLICY_9 = {
     'redirect_prefix': None,
     'enabled': True,
     'l7rules': [RET_L7RULE_2, RET_L7RULE_3],
-    'redirect_http_code': 302}
+    'redirect_http_code': 302,
+    'reject_http_code': None}
 
 RET_LISTENER = {
     'id': 'sample_listener_id_1',
@@ -1090,12 +1099,14 @@ def sample_l7policy_tuple(id,
                           redirect_prefix=None,
                           enabled=True, redirect_http_code=302,
                           sample_policy=1,
-                          provisioning_status=constants.ACTIVE):
+                          provisioning_status=constants.ACTIVE,
+                          reject_http_code=None):
     in_l7policy = collections.namedtuple('l7policy',
                                          'id, action, redirect_pool, '
                                          'redirect_url, redirect_prefix, '
                                          'l7rules, enabled,'
-                                         'redirect_http_code,'
+                                         'redirect_http_code, '
+                                         'reject_http_code, '
                                          'provisioning_status')
     l7rules = []
     if sample_policy == 1:
@@ -1150,7 +1161,8 @@ def sample_l7policy_tuple(id,
                        constants.L7POLICY_ACTION_REDIRECT_PREFIX,
                        constants.L7POLICY_ACTION_REDIRECT_SCHEME] and
             redirect_http_code) else None,
-        provisioning_status=provisioning_status)
+        provisioning_status=provisioning_status,
+        reject_http_code=reject_http_code)
 
 
 def sample_l7rule_tuple(id,

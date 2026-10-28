@@ -715,7 +715,7 @@ class L7Policy(BaseDataModel):
                  enabled=None, l7rules=None, provisioning_status=None,
                  operating_status=None, project_id=None, created_at=None,
                  updated_at=None, redirect_prefix=None, tags=None,
-                 redirect_http_code=None):
+                 redirect_http_code=None, reject_http_code=None):
         self.id = id
         self.name = name
         self.description = description
@@ -736,6 +736,7 @@ class L7Policy(BaseDataModel):
         self.redirect_prefix = redirect_prefix
         self.tags = tags
         self.redirect_http_code = redirect_http_code
+        self.reject_http_code = reject_http_code
 
     def _conditionally_remove_pool_links(self, pool):
         """Removes links to the given pool from parent objects.
@@ -800,6 +801,8 @@ class L7Policy(BaseDataModel):
                     self._conditionally_remove_pool_links(
                         self.redirect_pool)
             setattr(self, key, value)
+        if self.action != constants.L7POLICY_ACTION_REJECT:
+            self.reject_http_code = None
 
     def delete(self):
         self._conditionally_remove_pool_links(self.redirect_pool)

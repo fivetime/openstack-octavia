@@ -1009,6 +1009,27 @@ l7policy-redirect-url-optional:
   in: body
   required: false
   type: string
+l7policy-reject-http-code:
+  description: |
+    The HTTP response code for requests matching a ``REJECT`` policy.
+    Valid values range from 400 to 599. A ``null`` value uses 403.
+    This field is ``null`` for other actions.
+  in: body
+  min_version: 2.32
+  required: true
+  type: integer
+l7policy-reject-http-code-optional:
+  description: |
+    The HTTP response code for requests matching this policy.
+    A non-null value is valid only when ``action`` is ``REJECT`` and must
+    range from 400 to 599. On creation, omitting the field or setting it
+    to ``null`` uses 403. On update, omitting it preserves the value and
+    setting it to ``null`` restores 403. Changing to another action clears
+    the field. Amphora requires HAProxy 2.2 or later for codes other than 403.
+  in: body
+  min_version: 2.32
+  required: false
+  type: integer
 l7policy-rule-ids:
   description: |
     List of associated L7 rule IDs.

@@ -440,6 +440,21 @@ class TestUtils(base.TestCase):
         self.assertEqual(self.sample_data.provider_l7policy1_dict,
                          provider_l7policy_dict)
 
+    def test_l7policy_reject_http_code_to_provider(self):
+        for code in (None, 404, 500):
+            with self.subTest(code=code):
+                policy = data_models.L7Policy(
+                    id=self.sample_data.l7policy1_id,
+                    action=constants.L7POLICY_ACTION_REJECT,
+                    reject_http_code=code)
+
+                provider_policy = utils.db_l7policy_to_provider_l7policy(
+                    policy)
+
+                self.assertEqual(code, provider_policy.reject_http_code)
+                self.assertEqual(code,
+                                 provider_policy.to_dict()['reject_http_code'])
+
     def test_db_l7rules_to_provider_l7rules(self):
         provider_rules = utils.db_l7rules_to_provider_l7rules(
             self.sample_data.db_l7Rules)

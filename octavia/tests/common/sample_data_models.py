@@ -401,7 +401,8 @@ class SampleDriverDataModels:
             constants.LISTENER: None,
             constants.REDIRECT_POOL: None,
             lib_consts.L7RULES: self.test_l7rules,
-            lib_consts.REDIRECT_HTTP_CODE: 302}
+            lib_consts.REDIRECT_HTTP_CODE: 302,
+            lib_consts.REJECT_HTTP_CODE: None}
 
         self.test_l7policy1_dict.update(self._common_test_dict)
 
@@ -433,7 +434,8 @@ class SampleDriverDataModels:
             lib_consts.REDIRECT_URL: 'http://example.com/index.html',
             lib_consts.REDIRECT_PREFIX: None,
             lib_consts.RULES: self.provider_l7rules_dicts,
-            lib_consts.REDIRECT_HTTP_CODE: 302
+            lib_consts.REDIRECT_HTTP_CODE: 302,
+            lib_consts.REJECT_HTTP_CODE: None
         }
 
         self.provider_l7policy2_dict = copy.deepcopy(

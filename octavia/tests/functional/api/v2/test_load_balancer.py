@@ -3574,6 +3574,7 @@ class TestLoadBalancerGraph(base.BaseAPITest):
             'name': '',
             'description': '',
             'redirect_http_code': None,
+            'reject_http_code': None,
             'redirect_url': None,
             'redirect_prefix': None,
             'rules': [],
@@ -4078,6 +4079,30 @@ class TestLoadBalancerGraph(base.BaseAPITest):
         response = self.post(self.LBS_PATH, body)
         api_lb = response.json.get(self.root_tag)
         self._assert_graphs_equal(expected_lb, api_lb)
+
+    def test_with_l7policy_reject_http_code(self):
+        policy = {'action': constants.L7POLICY_ACTION_REJECT,
+                  'reject_http_code': 404}
+        listener, _ = self._get_listener_bodies(create_l7policies=[policy])
+        loadbalancer, _ = self._get_lb_bodies(
+            create_listeners=[listener], expected_listeners=[])
+        response = self.post(self.LBS_PATH, self._build_body(loadbalancer))
+        result = response.json[self.root_tag]['listeners'][0]['l7policies'][0]
+        self.assertEqual(constants.L7POLICY_ACTION_REJECT, result['action'])
+        self.assertEqual(404, result['reject_http_code'])
+
+    def test_with_l7policy_reject_http_code_requires_reject(self):
+        policy = {'action': constants.L7POLICY_ACTION_REDIRECT_TO_URL,
+                  'redirect_url': 'https://example.com/',
+                  'reject_http_code': 500}
+        listener, _ = self._get_listener_bodies(create_l7policies=[policy])
+        loadbalancer, _ = self._get_lb_bodies(
+            create_listeners=[listener], expected_listeners=[])
+        response = self.post(self.LBS_PATH, self._build_body(loadbalancer),
+                             status=400)
+        self.assertIn('reject_http_code requires the REJECT action',
+                      response.json['faultstring'])
+        self.assertEqual([], self.get(self.LBS_PATH).json['loadbalancers'])
 
     def test_with_l7policy_redirect_pool_no_rule(self):
         create_pool, expected_pool = self._get_pool_bodies(create_members=[],

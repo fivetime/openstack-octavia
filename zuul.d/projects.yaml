@@ -11,6 +11,17 @@
       - octavia-tox-tips
     check:
       jobs:
+        # Temporary integration checks for the companion octavia-lib change.
+        # Remove these overrides before merging the feature.
+        - openstack-tox-cover:
+            required-projects:
+              - openstack/octavia-lib
+        - openstack-tox-py311:
+            required-projects:
+              - openstack/octavia-lib
+        - openstack-tox-py314:
+            required-projects:
+              - openstack/octavia-lib
         - openstack-tox-pip-check-reqs:
             irrelevant-files:
               - ^.*\.rst$
@@ -22,6 +33,8 @@
               - ^releasenotes/.*$
               - ^\.pre-commit-config\.yaml$
         - openstack-tox-functional-py314:
+            required-projects:
+              - openstack/octavia-lib
             irrelevant-files: &tox-func-irrelevant-files
               - ^.*\.rst$
               - ^api-ref/.*$

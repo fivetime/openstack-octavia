@@ -14,6 +14,7 @@
 
 from unittest import mock
 
+from octavia_lib.api.drivers import exceptions as driver_exceptions
 from octavia_lib.common import constants as lib_consts
 from oslo_config import cfg
 from oslo_config import fixture as oslo_fixture
@@ -664,6 +665,7 @@ class TestL7Policy(base.BaseAPITest):
         self.assertEqual(1, api_l7policy['position'])
         self.assertIsNone(api_l7policy['redirect_pool_id'])
         self.assertIsNone(api_l7policy['redirect_url'])
+        self.assertIsNone(api_l7policy['reject_http_code'])
         self.assertTrue(api_l7policy['admin_state_up'])
         self.assert_correct_status(
             lb_id=self.lb_id, listener_id=self.listener_id,
@@ -701,6 +703,137 @@ class TestL7Policy(base.BaseAPITest):
         self.assertEqual(
             {'/api', 'www.example.com'},
             {rule['value'] for rule in api_rules})
+
+    def test_create_reject_http_code(self):
+        for code in (None, 400, 404, 500, 599):
+            with self.subTest(code=code):
+                policy = self.create_l7policy(
+                    self.listener_id, constants.L7POLICY_ACTION_REJECT,
+                    reject_http_code=code).get(self.root_tag)
+                self.assertEqual(code, policy['reject_http_code'])
+                path = self.L7POLICY_PATH.format(l7policy_id=policy['id'])
+                self.assertEqual(policy, self.get(path).json[self.root_tag])
+                policies = self.get(self.L7POLICIES_PATH).json[
+                    self.root_tag_list]
+                self.assertIn(policy, policies)
+                self.set_lb_status(self.lb_id)
+
+    def test_bad_create_reject_http_code(self):
+        for code in (399, 600, '', 'invalid'):
+            with self.subTest(code=code):
+                self.create_l7policy(
+                    self.listener_id, constants.L7POLICY_ACTION_REJECT,
+                    reject_http_code=code, status=400)
+        self.assertEqual([], self.get(self.L7POLICIES_PATH).json[
+            self.root_tag_list])
+
+    def test_create_reject_http_code_requires_reject(self):
+        for action, redirect in (
+                (constants.L7POLICY_ACTION_REDIRECT_TO_URL,
+                 {'redirect_url': 'https://example.com/'}),
+                (constants.L7POLICY_ACTION_REDIRECT_PREFIX,
+                 {'redirect_prefix': 'https://example.com'}),
+                (constants.L7POLICY_ACTION_REDIRECT_TO_POOL,
+                 {'redirect_pool_id': self.pool_id})):
+            with self.subTest(action=action):
+                response = self.create_l7policy(
+                    self.listener_id, action, reject_http_code=404,
+                    status=400, **redirect)
+                self.assertIn('reject_http_code requires the REJECT action',
+                              response['faultstring'])
+        self.assertEqual([], self.get(self.L7POLICIES_PATH).json[
+            self.root_tag_list])
+
+    @mock.patch('octavia.api.drivers.noop_driver.driver.'
+                'NoopProviderDriver.l7policy_create')
+    def test_create_reject_http_code_unsupported_provider(self, mock_create):
+        mock_create.side_effect = driver_exceptions.UnsupportedOptionError(
+            user_fault_string='reject_http_code is not supported',
+            operator_fault_string='reject_http_code is not supported')
+        self.create_l7policy(
+            self.listener_id, constants.L7POLICY_ACTION_REJECT,
+            reject_http_code=404, status=501)
+        self.assertEqual(404, mock_create.call_args.args[0].reject_http_code)
+        self.assertEqual([], self.get(self.L7POLICIES_PATH).json[
+            self.root_tag_list])
+        self.assert_correct_status(lb_id=self.lb_id,
+                                   listener_id=self.listener_id)
+
+    @mock.patch('octavia.api.drivers.noop_driver.driver.'
+                'NoopProviderDriver.l7policy_update')
+    def test_update_reject_http_code_unsupported_provider(self, mock_update):
+        policy = self.create_l7policy(
+            self.listener_id, constants.L7POLICY_ACTION_REJECT,
+            reject_http_code=404).get(self.root_tag)
+        self.set_lb_status(self.lb_id)
+        path = self.L7POLICY_PATH.format(l7policy_id=policy['id'])
+        original = self.get(path).json[self.root_tag]
+        mock_update.side_effect = driver_exceptions.UnsupportedOptionError(
+            user_fault_string='reject_http_code is not supported',
+            operator_fault_string='reject_http_code is not supported')
+        self.put(path, self._build_body({'reject_http_code': 500}), status=501)
+        self.assertEqual(500, mock_update.call_args.args[1].reject_http_code)
+        self.assertEqual(original, self.get(path).json[self.root_tag])
+        self.assert_correct_status(lb_id=self.lb_id,
+                                   listener_id=self.listener_id)
+
+    def test_update_reject_http_code(self):
+        policy = self.create_l7policy(
+            self.listener_id, constants.L7POLICY_ACTION_REJECT,
+            reject_http_code=404).get(self.root_tag)
+        path = self.L7POLICY_PATH.format(l7policy_id=policy['id'])
+        for update, expected in (({'name': 'renamed'}, 404),
+                                 ({'reject_http_code': 500}, 500),
+                                 ({'reject_http_code': None}, None)):
+            with self.subTest(update=update):
+                self.set_lb_status(self.lb_id)
+                result = self.put(path, self._build_body(update)).json[
+                    self.root_tag]
+                self.assertEqual(expected, result['reject_http_code'])
+                self.assertEqual(constants.L7POLICY_ACTION_REJECT,
+                                 result['action'])
+
+    def test_update_reject_http_code_requires_reject(self):
+        policy = self.create_l7policy(
+            self.listener_id, constants.L7POLICY_ACTION_REDIRECT_TO_URL,
+            redirect_url='https://example.com/').get(self.root_tag)
+        path = self.L7POLICY_PATH.format(l7policy_id=policy['id'])
+        self.set_lb_status(self.lb_id)
+        response = self.put(path, self._build_body({'reject_http_code': 500}),
+                            status=400)
+        self.assertIn('reject_http_code requires the REJECT action',
+                      response.json['faultstring'])
+        result = self.get(path).json[self.root_tag]
+        self.assertIsNone(result['reject_http_code'])
+        self.assertEqual(constants.L7POLICY_ACTION_REDIRECT_TO_URL,
+                         result['action'])
+        self.assertEqual(constants.ACTIVE, result['provisioning_status'])
+
+    def test_update_action_clears_reject_http_code(self):
+        for redirect in ({'redirect_url': 'https://example.com/'},
+                         {'redirect_prefix': 'https://example.com'},
+                         {'redirect_pool_id': self.pool_id}):
+            with self.subTest(redirect=redirect):
+                self.set_lb_status(self.lb_id)
+                policy = self.create_l7policy(
+                    self.listener_id, constants.L7POLICY_ACTION_REJECT,
+                    reject_http_code=404).get(self.root_tag)
+                path = self.L7POLICY_PATH.format(l7policy_id=policy['id'])
+                self.set_lb_status(self.lb_id)
+                result = self.put(path, self._build_body(redirect)).json[
+                    self.root_tag]
+                self.assertIsNone(result['reject_http_code'])
+                self.assertNotEqual(constants.L7POLICY_ACTION_REJECT,
+                                    result['action'])
+                self.set_lb_status(self.lb_id)
+                result = self.put(path, self._build_body({
+                    'action': constants.L7POLICY_ACTION_REJECT,
+                    'reject_http_code': 500})).json[self.root_tag]
+                self.assertEqual(500, result['reject_http_code'])
+                self.assertIsNone(result['redirect_pool_id'])
+                self.assertIsNone(result['redirect_url'])
+                self.assertIsNone(result['redirect_prefix'])
+                self.assertIsNone(result['redirect_http_code'])
 
     def test_create_policy_authorized(self):
         self.conf = self.useFixture(oslo_fixture.Config(cfg.CONF))
