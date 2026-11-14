@@ -13,6 +13,7 @@
 #    under the License.
 
 from unittest import mock
+from urllib import parse
 
 from octavia_lib.common import constants as lib_constants
 from oslo_config import cfg
@@ -523,6 +524,41 @@ class TestPool(base.BaseAPITest):
         self.assertEqual(2, len(links))
         self.assertCountEqual(['previous', 'next'],
                               [link['rel'] for link in links])
+
+    def test_get_all_limited_filtered_next_link(self):
+        # pool2 sorts between the two HTTP pools, so a next link without
+        # the filter would return it.
+        pool1 = self.create_pool(
+            self.lb_id,
+            constants.PROTOCOL_HTTP,
+            constants.LB_ALGORITHM_ROUND_ROBIN,
+            name='pool1').get(self.root_tag)
+        self.set_lb_status(lb_id=self.lb_id)
+        self.create_pool(
+            self.lb_id,
+            constants.PROTOCOL_TCP,
+            constants.LB_ALGORITHM_ROUND_ROBIN,
+            name='pool2')
+        self.set_lb_status(lb_id=self.lb_id)
+        pool3 = self.create_pool(
+            self.lb_id,
+            constants.PROTOCOL_HTTP,
+            constants.LB_ALGORITHM_ROUND_ROBIN,
+            name='pool3').get(self.root_tag)
+        self.set_lb_status(lb_id=self.lb_id)
+
+        first = self.get(self.POOLS_PATH, params={
+            'protocol': constants.PROTOCOL_HTTP, 'sort': 'name:asc',
+            'limit': 1}).json
+        self.assertEqual([pool1['id']],
+                         [p['id'] for p in first[self.root_tag_list]])
+        next_link = [link['href'] for link in first[self.root_tag_links]
+                     if link['rel'] == 'next'][0]
+
+        href = parse.urlsplit(next_link)
+        second = self.app.get(f'{href.path}?{href.query}').json
+        self.assertEqual([pool3['id']],
+                         [p['id'] for p in second[self.root_tag_list]])
 
     def test_get_all_fields_filter(self):
         self.create_pool(

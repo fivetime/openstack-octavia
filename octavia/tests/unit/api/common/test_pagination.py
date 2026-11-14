@@ -313,3 +313,32 @@ class TestPaginationHelper(base.TestCase):
                 path=request_mock.path,
                 limit=None,
                 marker=member1.id))
+
+    @mock.patch('octavia.api.common.pagination.request')
+    def test_make_links_keep_params(self, request_mock):
+        request_mock.path = "/lbaas/v2/pools/1/members"
+        request_mock.path_url = "http://localhost" + request_mock.path
+        member1 = models.Member()
+        member1.id = uuidutils.generate_uuid()
+        member2 = models.Member()
+        member2.id = uuidutils.generate_uuid()
+        model_list = [member1, member2]
+
+        params = {'limit': 2, 'marker': uuidutils.generate_uuid(),
+                  'page_reverse': 'False', 'sort': 'name:asc,id:desc',
+                  'sort_dir': 'desc', 'name': 'a b&c+d', 'tags': ['t1', 't2'],
+                  'fields': 'id', 'operating_status': None}
+        helper = pagination.PaginationHelper(params)
+        links = helper._make_links(model_list)
+
+        kept = ("sort=name:asc,id:desc&sort_dir=desc&name=a%20b%26c%2Bd"
+                "&tags=t1&tags=t2&fields=id")
+        self.assertEqual("previous", links[0].rel)
+        self.assertEqual(
+            f"{request_mock.path_url}?limit=2&{kept}"
+            f"&marker={member1.id}&page_reverse=True",
+            links[0].href)
+        self.assertEqual("next", links[1].rel)
+        self.assertEqual(
+            f"{request_mock.path_url}?limit=2&{kept}&marker={member2.id}",
+            links[1].href)

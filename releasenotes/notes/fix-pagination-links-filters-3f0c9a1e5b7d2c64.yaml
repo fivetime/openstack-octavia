@@ -1,0 +1,6 @@
+---
+fixes:
+  - |
+    The ``next`` and ``previous`` pagination links of the list API calls now
+    keep the filters, ``fields``, ``tags`` and ``sort_dir`` of the request.
+    Before, following a link returned pages of the unfiltered collection.
