@@ -1,0 +1,6 @@
+---
+fixes:
+  - |
+    Fixed an internal server error when creating an L7 policy with its
+    ``rules`` in the same request body. The rules are now stored with the
+    policy and are handed to the provider driver together with it.

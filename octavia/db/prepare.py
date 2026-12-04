@@ -117,14 +117,12 @@ def create_l7policy(l7policy_dict, lb_id, listener_id):
         if (len(l7policy_dict.get('l7rules')) >
                 constants.MAX_L7RULES_PER_L7POLICY):
             raise exceptions.TooManyL7RulesOnL7Policy(id=l7policy_dict['id'])
-        prepped_l7rules = []
-        for l7rule_dict in l7policy_dict.get('l7rules'):
+        for l7rule_dict in l7policy_dict['l7rules']:
             try:
                 validate.l7rule_data(l7rule.L7RulePOST(**l7rule_dict))
             except Exception as e:
                 raise exceptions.L7RuleValidation(error=e)
-            prepped_l7rule = create_l7rule(l7rule_dict, l7policy_dict['id'])
-            prepped_l7rules.append(prepped_l7rule)
+            create_l7rule(l7rule_dict, l7policy_dict['id'])
     return l7policy_dict
 
 

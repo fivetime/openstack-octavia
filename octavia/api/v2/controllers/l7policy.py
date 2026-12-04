@@ -171,12 +171,23 @@ class L7PolicyController(base.BaseController):
             l7policy_dict = db_prepare.create_l7policy(
                 l7policy.to_dict(render_unsets=True),
                 load_balancer_id, listener_id)
+            l7rule_dicts = l7policy_dict.pop('l7rules', []) or []
 
             self._test_lb_and_listener_statuses(
                 lock_session, lb_id=load_balancer_id,
                 listener_ids=[listener_id])
             db_l7policy = self._validate_create_l7policy(
                 lock_session, l7policy_dict)
+
+            # Create the rules that were sent inline with the policy, the
+            # driver needs them before it is told about the policy
+            db_l7rules = []
+            for l7rule_dict in l7rule_dicts:
+                l7rule_dict['project_id'] = db_l7policy.project_id
+                db_l7rules.append(
+                    l7rule.L7RuleController(db_l7policy.id)._graph_create(
+                        lock_session, l7rule_dict))
+            db_l7policy.l7rules = db_l7rules
 
             # Prepare the data for the driver data model
             provider_l7policy = (
