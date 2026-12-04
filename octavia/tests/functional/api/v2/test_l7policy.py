@@ -766,6 +766,26 @@ class TestL7Policy(base.BaseAPITest):
             l7policy_prov_status=constants.PENDING_CREATE,
             l7policy_op_status=constants.OFFLINE)
 
+    def test_create_redirect_scheme(self):
+        api_l7policy = self.create_l7policy(
+            self.listener_id,
+            constants.L7POLICY_ACTION_REDIRECT_SCHEME).get(self.root_tag)
+        self.assertEqual(constants.L7POLICY_ACTION_REDIRECT_SCHEME,
+                         api_l7policy['action'])
+        self.assertEqual(1, api_l7policy['position'])
+        self.assertIsNone(api_l7policy.get('redirect_pool_id'))
+        self.assertIsNone(api_l7policy.get('redirect_url'))
+        self.assertIsNone(api_l7policy.get('redirect_prefix'))
+        self.assertEqual(301, api_l7policy['redirect_http_code'])
+        self.assertTrue(api_l7policy['admin_state_up'])
+        self.assert_correct_status(
+            lb_id=self.lb_id, listener_id=self.listener_id,
+            l7policy_id=api_l7policy.get('id'),
+            lb_prov_status=constants.PENDING_UPDATE,
+            listener_prov_status=constants.PENDING_UPDATE,
+            l7policy_prov_status=constants.PENDING_CREATE,
+            l7policy_op_status=constants.OFFLINE)
+
     def test_create_with_redirect_http_code(self):
         action_key_values = {
             constants.L7POLICY_ACTION_REDIRECT_PREFIX: {
@@ -773,11 +793,14 @@ class TestL7Policy(base.BaseAPITest):
                 'redirect_http_code': 302},
             constants.L7POLICY_ACTION_REDIRECT_TO_URL: {
                 'redirect_url': 'http://www.example.com',
-                'redirect_http_code': 301}}
+                'redirect_http_code': 301},
+            constants.L7POLICY_ACTION_REDIRECT_SCHEME: {
+                'redirect_http_code': 308}}
         count = 1
         # First, test with redirect actions
         for action in [constants.L7POLICY_ACTION_REDIRECT_TO_URL,
-                       constants.L7POLICY_ACTION_REDIRECT_PREFIX]:
+                       constants.L7POLICY_ACTION_REDIRECT_PREFIX,
+                       constants.L7POLICY_ACTION_REDIRECT_SCHEME]:
             api_l7policy = self.create_l7policy(
                 self.listener_id, action,
                 **action_key_values[action]).get(self.root_tag)

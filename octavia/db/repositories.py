@@ -1897,6 +1897,11 @@ class L7PolicyRepository(BaseRepository):
                     consts.L7POLICY_ACTION_REDIRECT_PREFIX):
                 model_kwargs.update(redirect_url=None)
                 model_kwargs.update(redirect_pool_id=None)
+            elif (l7policy.action ==
+                    consts.L7POLICY_ACTION_REDIRECT_SCHEME):
+                model_kwargs.update(redirect_url=None)
+                model_kwargs.update(redirect_pool_id=None)
+                model_kwargs.update(redirect_prefix=None)
 
         l7policy_db.update(model_kwargs)
 

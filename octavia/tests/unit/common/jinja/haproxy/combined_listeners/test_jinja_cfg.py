@@ -1901,6 +1901,30 @@ class TestHaproxyCfg(base.TestCase):
         ret = self.jinja_cfg._transform_l7policy(in_l7policy, {}, False)
         self.assertEqual(sample_configs_combined.RET_L7POLICY_8, ret)
 
+    def test_transform_l7policy_redirect_scheme(self):
+        in_l7policy = sample_configs_combined.sample_l7policy_tuple(
+            'sample_l7policy_id_9', sample_policy=9)
+        ret = self.jinja_cfg._transform_l7policy(in_l7policy, {}, False)
+        self.assertEqual(sample_configs_combined.RET_L7POLICY_9, ret)
+
+    def test_render_template_l7policy_redirect_scheme(self):
+        # The scheme redirect must never fire on a request that already
+        # arrived over TLS, or the client is redirected to itself forever.
+        in_l7policy = sample_configs_combined.sample_l7policy_tuple(
+            'sample_l7policy_id_9', sample_policy=9)
+        for proto in (constants.PROTOCOL_HTTP,
+                      constants.PROTOCOL_TERMINATED_HTTPS):
+            listener = sample_configs_combined.sample_listener_tuple(
+                proto=proto, l7=True,
+                tls=proto == constants.PROTOCOL_TERMINATED_HTTPS)
+            listener = listener._replace(l7policies=[in_l7policy])
+            rendered_obj = self.jinja_cfg.render_loadbalancer_obj(
+                sample_configs_combined.sample_amphora_tuple(), [listener])
+            self.assertIn(
+                '    redirect code 302 scheme https if !{ ssl_fc }'
+                ' !sample_l7rule_id_2 sample_l7rule_id_3\n',
+                rendered_obj)
+
     def test_transform_l7policy_disabled_rule(self):
         in_l7policy = sample_configs_combined.sample_l7policy_tuple(
             'sample_l7policy_id_6', sample_policy=6)

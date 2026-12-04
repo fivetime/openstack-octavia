@@ -907,15 +907,15 @@ l7policies-status-object-list:
   type: array
 l7policy-action:
   description: |
-    The L7 policy action.  One of ``REDIRECT_PREFIX``, ``REDIRECT_TO_POOL``,
-    ``REDIRECT_TO_URL``, or ``REJECT``.
+    The L7 policy action.  One of ``REDIRECT_PREFIX``, ``REDIRECT_SCHEME``,
+    ``REDIRECT_TO_POOL``, ``REDIRECT_TO_URL``, or ``REJECT``.
   in: body
   required: true
   type: string
 l7policy-action-optional:
   description: |
-    The L7 policy action.  One of ``REDIRECT_PREFIX``, ``REDIRECT_TO_POOL``,
-    ``REDIRECT_TO_URL``, or ``REJECT``.
+    The L7 policy action.  One of ``REDIRECT_PREFIX``, ``REDIRECT_SCHEME``,
+    ``REDIRECT_TO_POOL``, ``REDIRECT_TO_URL``, or ``REJECT``.
   in: body
   required: false
   type: string
@@ -947,8 +947,9 @@ l7policy-redirect-http-code:
   description: |
     Requests matching this policy will be redirected to the specified URL or
     Prefix URL with the HTTP response code. Valid if ``action`` is
-    ``REDIRECT_TO_URL`` or ``REDIRECT_PREFIX``. Valid options are: 301, 302,
-    303, 307, or 308. Default is 302.
+    ``REDIRECT_TO_URL``, ``REDIRECT_PREFIX``, or ``REDIRECT_SCHEME``. Valid
+    options are: 301, 302, 303, 307, or 308. Default is 302, except for
+    ``REDIRECT_SCHEME`` where it is 301.
   in: body
   min_version: 2.9
   required: true
@@ -957,8 +958,9 @@ l7policy-redirect-http-code-optional:
   description: |
     Requests matching this policy will be redirected to the specified URL or
     Prefix URL with the HTTP response code. Valid if ``action`` is
-    ``REDIRECT_TO_URL`` or ``REDIRECT_PREFIX``. Valid options are: 301, 302,
-    303, 307, or 308. Default is 302.
+    ``REDIRECT_TO_URL``, ``REDIRECT_PREFIX``, or ``REDIRECT_SCHEME``. Valid
+    options are: 301, 302, 303, 307, or 308. Default is 302, except for
+    ``REDIRECT_SCHEME`` where it is 301.
   in: body
   min_version: 2.9
   required: false

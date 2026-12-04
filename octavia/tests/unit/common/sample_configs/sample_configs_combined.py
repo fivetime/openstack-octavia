@@ -297,6 +297,16 @@ RET_L7POLICY_8 = {
     'l7rules': [RET_L7RULE_2, RET_L7RULE_3],
     'redirect_http_code': None}
 
+RET_L7POLICY_9 = {
+    'id': 'sample_l7policy_id_9',
+    'action': constants.L7POLICY_ACTION_REDIRECT_SCHEME,
+    'redirect_pool': None,
+    'redirect_url': None,
+    'redirect_prefix': None,
+    'enabled': True,
+    'l7rules': [RET_L7RULE_2, RET_L7RULE_3],
+    'redirect_http_code': 302}
+
 RET_LISTENER = {
     'id': 'sample_listener_id_1',
     'protocol_port': '80',
@@ -1123,6 +1133,10 @@ def sample_l7policy_tuple(id,
                    sample_l7rule_tuple('sample_l7rule_id_9', sample_rule=9),
                    sample_l7rule_tuple('sample_l7rule_id_10', sample_rule=10),
                    sample_l7rule_tuple('sample_l7rule_id_11', sample_rule=11)]
+    elif sample_policy == 9:
+        action = constants.L7POLICY_ACTION_REDIRECT_SCHEME
+        l7rules = [sample_l7rule_tuple('sample_l7rule_id_2', sample_rule=2),
+                   sample_l7rule_tuple('sample_l7rule_id_3', sample_rule=3)]
     return in_l7policy(
         id=id,
         action=action,
@@ -1133,7 +1147,8 @@ def sample_l7policy_tuple(id,
         enabled=enabled,
         redirect_http_code=redirect_http_code
         if (action in [constants.L7POLICY_ACTION_REDIRECT_TO_URL,
-                       constants.L7POLICY_ACTION_REDIRECT_PREFIX] and
+                       constants.L7POLICY_ACTION_REDIRECT_PREFIX,
+                       constants.L7POLICY_ACTION_REDIRECT_SCHEME] and
             redirect_http_code) else None,
         provisioning_status=provisioning_status)
 

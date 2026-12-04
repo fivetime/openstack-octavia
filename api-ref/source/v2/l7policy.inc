@@ -112,6 +112,12 @@ L7 policies with ``action`` of ``REDIRECT_TO_URL`` will return the default HTTP
 ``redirect_http_code`` to configure the needed HTTP response code, such as,
 301, 302, 303, 307 and 308.
 
+L7 policies with ``action`` of ``REDIRECT_SCHEME`` will redirect the request
+to the same URL with the scheme changed to ``https``, preserving the path
+and query parameters, and return the default HTTP ``Moved Permanently
+(301)`` response code. Also, specify ``redirect_http_code`` to configure the needed HTTP
+response code, such as, 301, 302, 303, 307 and 308.
+
 L7 policies with ``action`` of ``REJECT`` will return a ``Forbidden (403)``
 response code to the requester.
 

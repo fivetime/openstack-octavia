@@ -155,6 +155,9 @@ class RootController:
         self._add_a_version(versions, 'v2.29', 'v2', 'SUPPORTED',
                             '2024-10-15T00:00:00Z', host_url)
         # Add member port SR-IOV support
-        self._add_a_version(versions, 'v2.30', 'v2', 'CURRENT',
+        self._add_a_version(versions, 'v2.30', 'v2', 'SUPPORTED',
                             '2025-02-26T00:00:00Z', host_url)
+        # L7 policy REDIRECT_SCHEME action
+        self._add_a_version(versions, 'v2.31', 'v2', 'CURRENT',
+                            '2026-08-18T00:00:00Z', host_url)
         return {'versions': versions}

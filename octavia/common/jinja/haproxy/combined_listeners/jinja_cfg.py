@@ -595,7 +595,8 @@ class JinjaTemplater:
         else:
             ret_value['redirect_pool'] = None
         if (l7policy.action in [constants.L7POLICY_ACTION_REDIRECT_TO_URL,
-                                constants.L7POLICY_ACTION_REDIRECT_PREFIX] and
+                                constants.L7POLICY_ACTION_REDIRECT_PREFIX,
+                                constants.L7POLICY_ACTION_REDIRECT_SCHEME] and
                 l7policy.redirect_http_code):
             ret_value['redirect_http_code'] = l7policy.redirect_http_code
         else:
