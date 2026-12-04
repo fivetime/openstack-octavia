@@ -673,6 +673,35 @@ class TestL7Policy(base.BaseAPITest):
             l7policy_prov_status=constants.PENDING_CREATE,
             l7policy_op_status=constants.OFFLINE)
 
+    def test_create_with_rules(self):
+        rules = [{'type': constants.L7RULE_TYPE_PATH,
+                  'compare_type': constants.L7RULE_COMPARE_TYPE_STARTS_WITH,
+                  'value': '/api'},
+                 {'type': constants.L7RULE_TYPE_HOST_NAME,
+                  'compare_type': constants.L7RULE_COMPARE_TYPE_EQUAL_TO,
+                  'value': 'www.example.com'}]
+        api_l7policy = self.create_l7policy(
+            self.listener_id, constants.L7POLICY_ACTION_REJECT,
+            rules=rules).get(self.root_tag)
+        self.assertEqual(2, len(api_l7policy['rules']))
+        self.assert_correct_status(
+            lb_id=self.lb_id, listener_id=self.listener_id,
+            l7policy_id=api_l7policy.get('id'),
+            l7rule_id=api_l7policy['rules'][0].get('id'),
+            lb_prov_status=constants.PENDING_UPDATE,
+            listener_prov_status=constants.PENDING_UPDATE,
+            l7policy_prov_status=constants.PENDING_CREATE,
+            l7policy_op_status=constants.OFFLINE,
+            l7rule_prov_status=constants.PENDING_CREATE,
+            l7rule_op_status=constants.OFFLINE)
+
+        api_rules = self.get(
+            self.L7RULES_PATH.format(
+                l7policy_id=api_l7policy.get('id'))).json.get('rules')
+        self.assertEqual(
+            {'/api', 'www.example.com'},
+            {rule['value'] for rule in api_rules})
+
     def test_create_policy_authorized(self):
         self.conf = self.useFixture(oslo_fixture.Config(cfg.CONF))
         auth_strategy = self.conf.conf.api_settings.get('auth_strategy')
