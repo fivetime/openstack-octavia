@@ -143,7 +143,7 @@ class TestValidations(base.TestCase):
         self.assertIsNone(s_l7p['redirect_prefix'])
         self.assertIsNone(s_l7p['redirect_pool_id'])
         self.assertNotIn('redirect_pool', s_l7p.keys())
-        self.assertEqual(302, s_l7p['redirect_http_code'])
+        self.assertEqual(301, s_l7p['redirect_http_code'])
 
     def test_sanitize_l7policy_api_args_action_rdr_pool_id(self):
         l7p = {'action': constants.L7POLICY_ACTION_REDIRECT_TO_POOL,

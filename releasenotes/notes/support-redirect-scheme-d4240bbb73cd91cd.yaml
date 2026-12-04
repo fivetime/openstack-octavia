@@ -6,3 +6,7 @@ features:
     path and query parameters, without requiring a hardcoded destination
     URL. This also works with wildcard certificate deployments, unlike
     the existing ``REDIRECT_TO_URL`` and ``REDIRECT_PREFIX`` actions.
+    The response code defaults to ``301``, and can be set with
+    ``redirect_http_code``. A request that already arrived over TLS is
+    never redirected, so the action is safe to attach to a
+    ``TERMINATED_HTTPS`` listener.

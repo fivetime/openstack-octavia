@@ -948,7 +948,8 @@ l7policy-redirect-http-code:
     Requests matching this policy will be redirected to the specified URL or
     Prefix URL with the HTTP response code. Valid if ``action`` is
     ``REDIRECT_TO_URL``, ``REDIRECT_PREFIX``, or ``REDIRECT_SCHEME``. Valid
-    options are: 301, 302, 303, 307, or 308. Default is 302.
+    options are: 301, 302, 303, 307, or 308. Default is 302, except for
+    ``REDIRECT_SCHEME`` where it is 301.
   in: body
   min_version: 2.9
   required: true
@@ -958,7 +959,8 @@ l7policy-redirect-http-code-optional:
     Requests matching this policy will be redirected to the specified URL or
     Prefix URL with the HTTP response code. Valid if ``action`` is
     ``REDIRECT_TO_URL``, ``REDIRECT_PREFIX``, or ``REDIRECT_SCHEME``. Valid
-    options are: 301, 302, 303, 307, or 308. Default is 302.
+    options are: 301, 302, 303, 307, or 308. Default is 302, except for
+    ``REDIRECT_SCHEME`` where it is 301.
   in: body
   min_version: 2.9
   required: false

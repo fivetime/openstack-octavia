@@ -776,7 +776,7 @@ class TestL7Policy(base.BaseAPITest):
         self.assertIsNone(api_l7policy.get('redirect_pool_id'))
         self.assertIsNone(api_l7policy.get('redirect_url'))
         self.assertIsNone(api_l7policy.get('redirect_prefix'))
-        self.assertEqual(302, api_l7policy['redirect_http_code'])
+        self.assertEqual(301, api_l7policy['redirect_http_code'])
         self.assertTrue(api_l7policy['admin_state_up'])
         self.assert_correct_status(
             lb_id=self.lb_id, listener_id=self.listener_id,

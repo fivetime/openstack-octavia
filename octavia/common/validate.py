@@ -285,7 +285,9 @@ def sanitize_l7policy_api_args(l7policy, create=False):
             l7policy.update({'redirect_prefix': None})
             l7policy.pop('redirect_pool', None)
             if not l7policy.get('redirect_http_code'):
-                l7policy.update({'redirect_http_code': 302})
+                # A scheme upgrade is permanent, so 301 and not the 302
+                # the other redirect actions default to.
+                l7policy.update({'redirect_http_code': 301})
         else:
             raise exceptions.InvalidL7PolicyAction(
                 action=l7policy['action'])

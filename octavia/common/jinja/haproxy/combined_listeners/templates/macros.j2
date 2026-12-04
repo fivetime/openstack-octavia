@@ -167,7 +167,7 @@ bind {{ lb_vip_address }}:{{ listener.protocol_port }} {{
     {% elif l7policy.action == constants.L7POLICY_ACTION_REDIRECT_PREFIX %}
     redirect {{- redirect_http_code_opt }} prefix {{ l7policy.redirect_prefix }} if{{ l7rule_list_macro(l7policy) }}
     {% elif l7policy.action == constants.L7POLICY_ACTION_REDIRECT_SCHEME %}
-    redirect {{- redirect_http_code_opt }} scheme https if{{ l7rule_list_macro(l7policy) }}
+    redirect {{- redirect_http_code_opt }} scheme https if !{ ssl_fc }{{ l7rule_list_macro(l7policy) }}
     {% endif %}
 {% endmacro %}
 
