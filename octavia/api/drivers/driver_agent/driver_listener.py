@@ -24,6 +24,7 @@ from oslo_serialization import jsonutils
 
 from octavia.api.drivers.driver_agent import driver_get
 from octavia.api.drivers.driver_agent import driver_updater
+from octavia.api.drivers.driver_agent import event_relay
 from octavia.i18n import _
 
 
@@ -76,8 +77,6 @@ class StatusRequestHandler(socketserver.BaseRequestHandler):
             self.request.sendall(json_data)
         except Exception:
             LOG.exception("Error while sending data.")
-        # The forked handler exits right after this; deliver its events.
-        driver_updater.flush_events()
 
 
 class StatsRequestHandler(socketserver.BaseRequestHandler):
@@ -144,18 +143,25 @@ def _cleanup_socket_file(filename):
 def status_listener(exit_event):
     _cleanup_socket_file(CONF.driver_agent.status_socket_path)
 
-    with ForkingUDSServer(CONF.driver_agent.status_socket_path,
-                          StatusRequestHandler) as server:
-        server.timeout = CONF.driver_agent.status_request_timeout
-        server.max_children = CONF.driver_agent.status_max_processes
+    # Started before the server so that every forked handler inherits it.
+    relay = event_relay.EventRelay()
+    relay.start()
+    try:
+        with ForkingUDSServer(CONF.driver_agent.status_socket_path,
+                              StatusRequestHandler) as server:
+            server.timeout = CONF.driver_agent.status_request_timeout
+            server.max_children = CONF.driver_agent.status_max_processes
 
-        threading.Thread(target=server.serve_forever).start()
+            threading.Thread(target=server.serve_forever).start()
 
-        exit_event.wait()
+            exit_event.wait()
 
-        LOG.info('Waiting for driver status listener to shutdown...')
-        server.shutdown()
-        LOG.info('Driver status listener shutdown finished.')
+            LOG.info('Waiting for driver status listener to shutdown...')
+            server.shutdown()
+            LOG.info('Driver status listener shutdown finished.')
+    finally:
+        # Leaving the with block waited for the handlers to exit.
+        relay.stop()
     _cleanup_socket_file(CONF.driver_agent.status_socket_path)
 
 

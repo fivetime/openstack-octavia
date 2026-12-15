@@ -1,7 +1,9 @@
 ---
 fixes:
   - |
-    Lifecycle notifications sent by the driver agent are now flushed before
-    the forked status handler exits. With the Kafka notification driver,
-    which sends asynchronously, the last events of a status update were
-    otherwise lost.
+    Lifecycle notifications from the driver agent are no longer lost with
+    the Kafka notification driver. The forked status handlers, which exit
+    without flushing, now hand their events to a single long-lived sender
+    in the status listener process, which delivers them in order and
+    flushes on shutdown. If the message bus is slow, status updates are
+    not held up: events beyond 10000 waiting ones are dropped and logged.

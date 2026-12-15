@@ -12,17 +12,16 @@
 #    License for the specific language governing permissions and limitations
 #    under the License.
 
-import threading
 import time
 
 from octavia_lib.api.drivers import exceptions as driver_exceptions
 from octavia_lib.common import constants as lib_consts
 from oslo_config import cfg
 from oslo_log import log as logging
-import oslo_messaging as messaging
 from oslo_utils import excutils
 from sqlalchemy.orm import exc as sa_exception
 
+from octavia.api.drivers.driver_agent import event_relay
 from octavia.common import constants as consts
 from octavia.common import data_models
 from octavia.common import utils
@@ -47,43 +46,6 @@ _PENDING_OPS = {
     consts.PENDING_UPDATE: 'update',
     consts.PENDING_DELETE: 'delete',
 }
-# One notifier per process; the updater itself is built per request.
-_NOTIFIER = None
-
-
-def _get_notifier():
-    global _NOTIFIER
-    if _NOTIFIER is None:
-        _NOTIFIER = messaging.Notifier(
-            messaging.get_notification_transport(CONF),
-            publisher_id='octavia.driver_agent')
-    return _NOTIFIER
-
-
-def flush_events(timeout=10):
-    """Deliver the events queued in this process before it exits.
-
-    Status updates are handled in forked children that leave with
-    os._exit, and Kafka only flushes its producer on cleanup. Bounded, so
-    an unreachable broker cannot hold a handler and stall status updates.
-    """
-    global _NOTIFIER
-    notifier, _NOTIFIER = _NOTIFIER, None
-    if notifier is None:
-        return
-
-    def _cleanup():
-        try:
-            notifier.transport.cleanup()
-        except Exception as e:
-            LOG.warning('Could not flush lifecycle events: %s', e)
-
-    flusher = threading.Thread(target=_cleanup, daemon=True)
-    flusher.start()
-    flusher.join(timeout)
-    if flusher.is_alive():
-        LOG.warning('Lifecycle events still unsent after %s seconds; '
-                    'they may be lost.', timeout)
 
 
 def _event_type(object_name, prev_status, new_status):
@@ -325,8 +287,8 @@ class DriverUpdater:
             if key in record_kwargs:
                 payload[key] = record_kwargs[key]
         try:
-            _get_notifier().info({'project_id': payload['project_id']},
-                                 event_type, payload)
+            event_relay.publish({'project_id': payload['project_id']},
+                                event_type, payload)
         except Exception as e:
             LOG.warning('Could not send %(event)s for %(id)s: %(err)s',
                         {'event': event_type, 'id': payload['id'], 'err': e})

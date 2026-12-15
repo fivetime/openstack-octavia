@@ -12,7 +12,6 @@
 #    License for the specific language governing permissions and limitations
 #    under the License.
 import copy
-import threading
 from unittest import mock
 from unittest.mock import call
 
@@ -80,9 +79,9 @@ class TestDriverUpdater(base.TestCase):
         self.lb_data_model = 'FakeLBDataModel'
         self.mock_lb_repo.model_class.__data_model__ = self.lb_data_model
         self.mock_lb_repo.get.return_value = mock_lb
-        notifier = mock.patch.object(driver_updater, '_get_notifier')
-        self.notifier = notifier.start().return_value
-        self.addCleanup(notifier.stop)
+        publish = mock.patch.object(driver_updater.event_relay, 'publish')
+        self.publish = publish.start()
+        self.addCleanup(publish.stop)
         self.conf = self.useFixture(oslo_fixture.Config(cfg.CONF))
 
     @mock.patch('octavia.common.utils.get_network_driver')
@@ -348,25 +347,6 @@ class TestDriverUpdater(base.TestCase):
             self.assertEqual(expected, driver_updater._event_type(
                 lib_consts.MEMBERS, prev, new), (prev, new))
 
-    def test_flush_delivers_and_forgets_the_notifier(self):
-        transport = mock.Mock()
-        driver_updater._NOTIFIER = mock.Mock(transport=transport)
-        self.addCleanup(setattr, driver_updater, '_NOTIFIER', None)
-        driver_updater.flush_events()
-        transport.cleanup.assert_called_once_with()
-        self.assertIsNone(driver_updater._NOTIFIER)
-
-    def test_a_stuck_flush_gives_up(self):
-        stuck = threading.Event()
-        self.addCleanup(stuck.set)
-        transport = mock.Mock()
-        transport.cleanup.side_effect = lambda: stuck.wait(5)
-        driver_updater._NOTIFIER = mock.Mock(transport=transport)
-        self.addCleanup(setattr, driver_updater, '_NOTIFIER', None)
-        with mock.patch.object(driver_updater.LOG, 'warning') as warning:
-            driver_updater.flush_events(timeout=0.1)
-        warning.assert_called_once()
-
     def _member(self, prev_status):
         query = self.mock_session.query.return_value.filter_by.return_value
         query.scalar.return_value = prev_status
@@ -382,8 +362,8 @@ class TestDriverUpdater(base.TestCase):
         return mock_repo
 
     def _sent(self):
-        self.notifier.info.assert_called_once()
-        _, event_type, payload = self.notifier.info.call_args[0]
+        self.publish.assert_called_once()
+        _, event_type, payload = self.publish.call_args[0]
         return event_type, payload
 
     def test_a_completed_create_is_announced(self):
@@ -424,7 +404,7 @@ class TestDriverUpdater(base.TestCase):
         self.driver_updater._process_status_update(
             mock_repo, lib_consts.MEMBERS,
             {'id': 'm1', lib_consts.PROVISIONING_STATUS: lib_consts.ACTIVE})
-        self.notifier.info.assert_not_called()
+        self.publish.assert_not_called()
         mock_repo.update.assert_called_once()
 
     def test_a_report_without_a_transition_is_silent(self):
@@ -432,12 +412,12 @@ class TestDriverUpdater(base.TestCase):
         self.driver_updater._process_status_update(
             mock_repo, lib_consts.MEMBERS,
             {'id': 'm1', lib_consts.PROVISIONING_STATUS: lib_consts.ACTIVE})
-        self.notifier.info.assert_not_called()
+        self.publish.assert_not_called()
         mock_repo.get.assert_not_called()
 
     def test_a_failed_send_does_not_fail_the_update(self):
         mock_repo = self._member(lib_consts.PENDING_CREATE)
-        self.notifier.info.side_effect = Exception('bus down')
+        self.publish.side_effect = Exception('bus down')
         self.driver_updater._process_status_update(
             mock_repo, lib_consts.MEMBERS,
             {'id': 'm1', lib_consts.PROVISIONING_STATUS: lib_consts.ACTIVE})
@@ -449,7 +429,7 @@ class TestDriverUpdater(base.TestCase):
         self.driver_updater._process_status_update(
             mock_repo, lib_consts.MEMBERS,
             {'id': 'm1', lib_consts.PROVISIONING_STATUS: lib_consts.ACTIVE})
-        self.notifier.info.assert_not_called()
+        self.publish.assert_not_called()
         mock_repo.update.assert_called_once()
 
     @mock.patch('octavia.api.drivers.driver_agent.driver_updater.'
