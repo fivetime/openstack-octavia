@@ -113,12 +113,9 @@ class TestDriverListener(base.TestCase):
         self.assertEqual(2, mock_recv_socket.recv_into.call_count)
 
     @mock.patch('octavia.api.drivers.driver_agent.driver_updater.'
-                'flush_events')
-    @mock.patch('octavia.api.drivers.driver_agent.driver_updater.'
                 'DriverUpdater')
     @mock.patch('octavia.api.drivers.driver_agent.driver_listener._recv')
-    def test_StatusRequestHandler_handle(self, mock_recv, mock_driverupdater,
-                                         mock_flush):
+    def test_StatusRequestHandler_handle(self, mock_recv, mock_driverupdater):
         TEST_OBJECT = {"test": "msg"}
         mock_recv.return_value = 'bogus'
         mock_updater = mock.MagicMock()
@@ -142,7 +139,6 @@ class TestDriverListener(base.TestCase):
         mock_send.assert_called_with(b'15\n')
         mock_sendall.assert_called_with(
             jsonutils.dumps(TEST_OBJECT).encode('utf-8'))
-        mock_flush.assert_called_with()
 
     @mock.patch('octavia.api.drivers.driver_agent.driver_updater.'
                 'DriverUpdater')
@@ -372,6 +368,40 @@ class TestDriverListener(base.TestCase):
         self._wait_until_called(mock_server.serve_forever)
         mock_server.serve_forever.assert_called()
         self.assertEqual(2, mock_cleanup.call_count)
+
+    @mock.patch('octavia.api.drivers.driver_agent.event_relay.EventRelay')
+    @mock.patch('octavia.api.drivers.driver_agent.driver_listener.'
+                '_cleanup_socket_file')
+    @mock.patch('octavia.api.drivers.driver_agent.driver_listener.'
+                'ForkingUDSServer')
+    def test_status_listener_runs_the_event_relay(self, mock_forking_server,
+                                                  mock_cleanup, mock_relay):
+        calls = mock.Mock()
+        calls.attach_mock(mock_relay.return_value.start, 'relay_start')
+        calls.attach_mock(mock_relay.return_value.stop, 'relay_stop')
+        calls.attach_mock(mock_forking_server, 'server')
+        calls.attach_mock(
+            mock_forking_server.return_value.__exit__, 'server_closed')
+
+        driver_listener.status_listener(mock.MagicMock())
+
+        names = [c[0] for c in calls.mock_calls
+                 if c[0] in ('relay_start', 'relay_stop', 'server',
+                             'server_closed')]
+        self.assertEqual(
+            ['relay_start', 'server', 'server_closed', 'relay_stop'], names)
+
+    @mock.patch('octavia.api.drivers.driver_agent.event_relay.EventRelay')
+    @mock.patch('octavia.api.drivers.driver_agent.driver_listener.'
+                '_cleanup_socket_file')
+    @mock.patch('octavia.api.drivers.driver_agent.driver_listener.'
+                'ForkingUDSServer')
+    def test_a_failed_status_listener_stops_the_relay(
+            self, mock_forking_server, mock_cleanup, mock_relay):
+        mock_forking_server.side_effect = OSError('address in use')
+        self.assertRaises(OSError, driver_listener.status_listener,
+                          mock.MagicMock())
+        mock_relay.return_value.stop.assert_called_once_with()
 
     @mock.patch('octavia.api.drivers.driver_agent.driver_listener.'
                 '_cleanup_socket_file')
