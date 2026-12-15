@@ -76,6 +76,8 @@ class StatusRequestHandler(socketserver.BaseRequestHandler):
             self.request.sendall(json_data)
         except Exception:
             LOG.exception("Error while sending data.")
+        # The forked handler exits right after this; deliver its events.
+        driver_updater.flush_events()
 
 
 class StatsRequestHandler(socketserver.BaseRequestHandler):
