@@ -113,9 +113,12 @@ class TestDriverListener(base.TestCase):
         self.assertEqual(2, mock_recv_socket.recv_into.call_count)
 
     @mock.patch('octavia.api.drivers.driver_agent.driver_updater.'
+                'flush_events')
+    @mock.patch('octavia.api.drivers.driver_agent.driver_updater.'
                 'DriverUpdater')
     @mock.patch('octavia.api.drivers.driver_agent.driver_listener._recv')
-    def test_StatusRequestHandler_handle(self, mock_recv, mock_driverupdater):
+    def test_StatusRequestHandler_handle(self, mock_recv, mock_driverupdater,
+                                         mock_flush):
         TEST_OBJECT = {"test": "msg"}
         mock_recv.return_value = 'bogus'
         mock_updater = mock.MagicMock()
@@ -139,6 +142,7 @@ class TestDriverListener(base.TestCase):
         mock_send.assert_called_with(b'15\n')
         mock_sendall.assert_called_with(
             jsonutils.dumps(TEST_OBJECT).encode('utf-8'))
+        mock_flush.assert_called_with()
 
     @mock.patch('octavia.api.drivers.driver_agent.driver_updater.'
                 'DriverUpdater')

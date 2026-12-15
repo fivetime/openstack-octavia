@@ -12,6 +12,7 @@
 #    License for the specific language governing permissions and limitations
 #    under the License.
 import copy
+import threading
 from unittest import mock
 from unittest.mock import call
 
@@ -346,6 +347,25 @@ class TestDriverUpdater(base.TestCase):
         for prev, new, expected in cases:
             self.assertEqual(expected, driver_updater._event_type(
                 lib_consts.MEMBERS, prev, new), (prev, new))
+
+    def test_flush_delivers_and_forgets_the_notifier(self):
+        transport = mock.Mock()
+        driver_updater._NOTIFIER = mock.Mock(transport=transport)
+        self.addCleanup(setattr, driver_updater, '_NOTIFIER', None)
+        driver_updater.flush_events()
+        transport.cleanup.assert_called_once_with()
+        self.assertIsNone(driver_updater._NOTIFIER)
+
+    def test_a_stuck_flush_gives_up(self):
+        stuck = threading.Event()
+        self.addCleanup(stuck.set)
+        transport = mock.Mock()
+        transport.cleanup.side_effect = lambda: stuck.wait(5)
+        driver_updater._NOTIFIER = mock.Mock(transport=transport)
+        self.addCleanup(setattr, driver_updater, '_NOTIFIER', None)
+        with mock.patch.object(driver_updater.LOG, 'warning') as warning:
+            driver_updater.flush_events(timeout=0.1)
+        warning.assert_called_once()
 
     def _member(self, prev_status):
         query = self.mock_session.query.return_value.filter_by.return_value

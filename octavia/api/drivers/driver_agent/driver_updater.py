@@ -12,6 +12,7 @@
 #    License for the specific language governing permissions and limitations
 #    under the License.
 
+import threading
 import time
 
 from octavia_lib.api.drivers import exceptions as driver_exceptions
@@ -57,6 +58,32 @@ def _get_notifier():
             messaging.get_notification_transport(CONF),
             publisher_id='octavia.driver_agent')
     return _NOTIFIER
+
+
+def flush_events(timeout=10):
+    """Deliver the events queued in this process before it exits.
+
+    Status updates are handled in forked children that leave with
+    os._exit, and Kafka only flushes its producer on cleanup. Bounded, so
+    an unreachable broker cannot hold a handler and stall status updates.
+    """
+    global _NOTIFIER
+    notifier, _NOTIFIER = _NOTIFIER, None
+    if notifier is None:
+        return
+
+    def _cleanup():
+        try:
+            notifier.transport.cleanup()
+        except Exception as e:
+            LOG.warning('Could not flush lifecycle events: %s', e)
+
+    flusher = threading.Thread(target=_cleanup, daemon=True)
+    flusher.start()
+    flusher.join(timeout)
+    if flusher.is_alive():
+        LOG.warning('Lifecycle events still unsent after %s seconds; '
+                    'they may be lost.', timeout)
 
 
 def _event_type(object_name, prev_status, new_status):
