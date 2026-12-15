@@ -1,0 +1,12 @@
+---
+features:
+  - |
+    The driver agent now sends lifecycle notifications for provider drivers
+    that report status through it, such as the OVN provider. When a status
+    update completes a pending create, update or delete it sends
+    ``octavia.<object>.<create|update|delete>.end``, or ``.error`` when a
+    pending operation ends in ERROR, for load balancers, listeners, pools,
+    members, health monitors, L7 policies and L7 rules. Each payload carries
+    the object ID, ``project_id`` and ``loadbalancer_id``, and ``pool_id``
+    for members and health monitors. The notifications follow
+    ``[controller_worker] event_notifications``.

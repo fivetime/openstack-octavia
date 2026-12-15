@@ -79,6 +79,10 @@ class TestDriverUpdater(base.TestCase):
         self.lb_data_model = 'FakeLBDataModel'
         self.mock_lb_repo.model_class.__data_model__ = self.lb_data_model
         self.mock_lb_repo.get.return_value = mock_lb
+        notifier = mock.patch.object(driver_updater, '_get_notifier')
+        self.notifier = notifier.start().return_value
+        self.addCleanup(notifier.stop)
+        self.conf = self.useFixture(oslo_fixture.Config(cfg.CONF))
 
     @mock.patch('octavia.common.utils.get_network_driver')
     def test_check_for_lb_vip_deallocate(self, mock_get_net_drvr):
@@ -321,6 +325,112 @@ class TestDriverUpdater(base.TestCase):
              constants.FLAVOR_ID: 'new'})
         mock_repo.update.assert_called_once_with(
             self.mock_session, 2, provisioning_status=lib_consts.ACTIVE)
+
+    def test_event_types(self):
+        cases = [
+            (lib_consts.PENDING_CREATE, lib_consts.ACTIVE,
+             'octavia.member.create.end'),
+            (lib_consts.PENDING_UPDATE, lib_consts.ACTIVE,
+             'octavia.member.update.end'),
+            (lib_consts.PENDING_DELETE, lib_consts.DELETED,
+             'octavia.member.delete.end'),
+            (lib_consts.ACTIVE, lib_consts.DELETED,
+             'octavia.member.delete.end'),
+            (lib_consts.PENDING_CREATE, lib_consts.ERROR,
+             'octavia.member.create.error'),
+            (lib_consts.ACTIVE, lib_consts.ACTIVE, None),
+            (lib_consts.ERROR, lib_consts.ACTIVE, None),
+            (lib_consts.DELETED, lib_consts.DELETED, None),
+            (None, lib_consts.ACTIVE, None),
+        ]
+        for prev, new, expected in cases:
+            self.assertEqual(expected, driver_updater._event_type(
+                lib_consts.MEMBERS, prev, new), (prev, new))
+
+    def _member(self, prev_status):
+        query = self.mock_session.query.return_value.filter_by.return_value
+        query.scalar.return_value = prev_status
+        query.update.return_value = 1
+        member = data_models.Member(
+            id='m1', project_id='p1', pool_id='pool1',
+            ip_address='10.0.0.5', protocol_port=80, weight=1,
+            enabled=True, provisioning_status=prev_status,
+            operating_status=lib_consts.OFFLINE,
+            pool=data_models.Pool(id='pool1', load_balancer_id='lb1'))
+        mock_repo = mock.MagicMock()
+        mock_repo.get.return_value = member
+        return mock_repo
+
+    def _sent(self):
+        self.notifier.info.assert_called_once()
+        _, event_type, payload = self.notifier.info.call_args[0]
+        return event_type, payload
+
+    def test_a_completed_create_is_announced(self):
+        mock_repo = self._member(lib_consts.PENDING_CREATE)
+        self.driver_updater._process_status_update(
+            mock_repo, lib_consts.MEMBERS,
+            {'id': 'm1', lib_consts.PROVISIONING_STATUS: lib_consts.ACTIVE,
+             lib_consts.OPERATING_STATUS: lib_consts.ONLINE})
+        event_type, payload = self._sent()
+        self.assertEqual('octavia.member.create.end', event_type)
+        self.assertEqual('m1', payload['member_id'])
+        self.assertEqual('lb1', payload['loadbalancer_id'])
+        self.assertEqual('pool1', payload['pool_id'])
+        self.assertEqual('p1', payload['project_id'])
+        self.assertEqual(lib_consts.ACTIVE, payload['provisioning_status'])
+        self.assertEqual(lib_consts.ONLINE, payload['operating_status'])
+
+    @mock.patch('octavia.api.drivers.driver_agent.driver_updater.'
+                'DriverUpdater._decrement_quota')
+    def test_a_delete_is_announced_from_the_row_read_before_it(
+            self, mock_decrement_quota):
+        mock_repo = self._member(lib_consts.PENDING_DELETE)
+        mock_repo.delete.side_effect = lambda *a, **k: (
+            mock_repo.get.assert_called_once())
+        self.driver_updater._process_status_update(
+            mock_repo, lib_consts.MEMBERS,
+            {'id': 'm1', lib_consts.PROVISIONING_STATUS: lib_consts.DELETED},
+            delete_record=True)
+        mock_repo.delete.assert_called_once()
+        event_type, payload = self._sent()
+        self.assertEqual('octavia.member.delete.end', event_type)
+        self.assertEqual(lib_consts.DELETED, payload['provisioning_status'])
+
+    def test_a_transition_another_report_already_made_is_silent(self):
+        mock_repo = self._member(lib_consts.PENDING_CREATE)
+        query = self.mock_session.query.return_value.filter_by.return_value
+        query.update.return_value = 0
+        self.driver_updater._process_status_update(
+            mock_repo, lib_consts.MEMBERS,
+            {'id': 'm1', lib_consts.PROVISIONING_STATUS: lib_consts.ACTIVE})
+        self.notifier.info.assert_not_called()
+        mock_repo.update.assert_called_once()
+
+    def test_a_report_without_a_transition_is_silent(self):
+        mock_repo = self._member(lib_consts.ACTIVE)
+        self.driver_updater._process_status_update(
+            mock_repo, lib_consts.MEMBERS,
+            {'id': 'm1', lib_consts.PROVISIONING_STATUS: lib_consts.ACTIVE})
+        self.notifier.info.assert_not_called()
+        mock_repo.get.assert_not_called()
+
+    def test_a_failed_send_does_not_fail_the_update(self):
+        mock_repo = self._member(lib_consts.PENDING_CREATE)
+        self.notifier.info.side_effect = Exception('bus down')
+        self.driver_updater._process_status_update(
+            mock_repo, lib_consts.MEMBERS,
+            {'id': 'm1', lib_consts.PROVISIONING_STATUS: lib_consts.ACTIVE})
+        mock_repo.update.assert_called_once()
+
+    def test_events_can_be_disabled(self):
+        self.conf.config(group='controller_worker', event_notifications=False)
+        mock_repo = self._member(lib_consts.PENDING_CREATE)
+        self.driver_updater._process_status_update(
+            mock_repo, lib_consts.MEMBERS,
+            {'id': 'm1', lib_consts.PROVISIONING_STATUS: lib_consts.ACTIVE})
+        self.notifier.info.assert_not_called()
+        mock_repo.update.assert_called_once()
 
     @mock.patch('octavia.api.drivers.driver_agent.driver_updater.'
                 'DriverUpdater._process_status_update')

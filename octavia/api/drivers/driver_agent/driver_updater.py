@@ -18,6 +18,7 @@ from octavia_lib.api.drivers import exceptions as driver_exceptions
 from octavia_lib.common import constants as lib_consts
 from oslo_config import cfg
 from oslo_log import log as logging
+import oslo_messaging as messaging
 from oslo_utils import excutils
 from sqlalchemy.orm import exc as sa_exception
 
@@ -30,6 +31,120 @@ from octavia.statistics import stats_base
 
 CONF = cfg.CONF
 LOG = logging.getLogger(__name__)
+
+_EVENT_OBJECTS = {
+    consts.LOADBALANCERS: 'loadbalancer',
+    lib_consts.LISTENERS: 'listener',
+    consts.POOLS: 'pool',
+    consts.MEMBERS: 'member',
+    consts.HEALTHMONITORS: 'healthmonitor',
+    consts.L7POLICIES: 'l7policy',
+    consts.L7RULES: 'l7rule',
+}
+_PENDING_OPS = {
+    consts.PENDING_CREATE: 'create',
+    consts.PENDING_UPDATE: 'update',
+    consts.PENDING_DELETE: 'delete',
+}
+# One notifier per process; the updater itself is built per request.
+_NOTIFIER = None
+
+
+def _get_notifier():
+    global _NOTIFIER
+    if _NOTIFIER is None:
+        _NOTIFIER = messaging.Notifier(
+            messaging.get_notification_transport(CONF),
+            publisher_id='octavia.driver_agent')
+    return _NOTIFIER
+
+
+def _event_type(object_name, prev_status, new_status):
+    """Name the event a provider status report completes, if any."""
+    obj = _EVENT_OBJECTS.get(object_name)
+    if obj is None or prev_status is None or prev_status == new_status:
+        return None
+    if new_status == consts.DELETED:
+        return f'octavia.{obj}.delete.end'
+    op = _PENDING_OPS.get(prev_status)
+    if op is None:
+        return None
+    if new_status == consts.ACTIVE:
+        return f'octavia.{obj}.{op}.end'
+    if new_status == consts.ERROR:
+        return f'octavia.{obj}.{op}.error'
+    return None
+
+
+def _parent_lb_id(object_name, obj):
+    """Find the load balancer an object belongs to."""
+    try:
+        if object_name == consts.LOADBALANCERS:
+            return obj.id
+        if object_name in (lib_consts.LISTENERS, consts.POOLS):
+            return obj.load_balancer_id
+        if object_name in (consts.MEMBERS, consts.HEALTHMONITORS):
+            return obj.pool.load_balancer_id
+        if object_name == consts.L7POLICIES:
+            return obj.listener.load_balancer_id
+        if object_name == consts.L7RULES:
+            return obj.l7policy.listener.load_balancer_id
+    except AttributeError:
+        return None
+    return None
+
+
+def _event_payload(object_name, obj):
+    """Render an object for its lifecycle event, without secrets."""
+    name = _EVENT_OBJECTS[object_name]
+    payload = {
+        'id': obj.id,
+        f'{name}_id': obj.id,
+        'project_id': obj.project_id,
+        'name': getattr(obj, 'name', None),
+        'admin_state_up': obj.enabled,
+        'provisioning_status': obj.provisioning_status,
+        'operating_status': obj.operating_status,
+        'loadbalancer_id': _parent_lb_id(object_name, obj),
+    }
+    if object_name == consts.LOADBALANCERS:
+        vip = obj.vip
+        payload.update({
+            'description': obj.description,
+            'availability_zone': obj.availability_zone,
+            'flavor_id': obj.flavor_id,
+            'provider': obj.provider,
+            'vip_address': getattr(vip, 'ip_address', None),
+            'vip_network_id': getattr(vip, 'network_id', None),
+            'vip_port_id': getattr(vip, 'port_id', None),
+            'vip_subnet_id': getattr(vip, 'subnet_id', None),
+            'vip_qos_policy_id': getattr(vip, 'qos_policy_id', None),
+        })
+    elif object_name == lib_consts.LISTENERS:
+        payload.update({'protocol': obj.protocol,
+                        'protocol_port': obj.protocol_port,
+                        'default_pool_id': obj.default_pool_id})
+    elif object_name == consts.POOLS:
+        payload.update({'protocol': obj.protocol,
+                        'lb_algorithm': obj.lb_algorithm})
+    elif object_name == consts.MEMBERS:
+        payload.update({'pool_id': obj.pool_id,
+                        'address': obj.ip_address,
+                        'protocol_port': obj.protocol_port,
+                        'subnet_id': obj.subnet_id,
+                        'weight': obj.weight,
+                        'backup': obj.backup})
+    elif object_name == consts.HEALTHMONITORS:
+        payload.update({'pool_id': obj.pool_id, 'type': obj.type})
+    elif object_name == consts.L7POLICIES:
+        payload.update({'listener_id': obj.listener_id,
+                        'action': obj.action,
+                        'position': obj.position})
+    elif object_name == consts.L7RULES:
+        payload.update({'l7policy_id': obj.l7policy_id,
+                        'type': obj.type,
+                        'compare_type': obj.compare_type})
+    return payload
 
 
 class DriverUpdater:
@@ -127,6 +242,68 @@ class DriverUpdater:
             return False
         return True
 
+    def _prepare_event(self, repo, object_name, record_id, prov_status):
+        """Render the event this report completes before it changes rows.
+
+        Read first because a delete removes the row the payload comes from.
+        Errors are logged and swallowed: the event must not fail the update.
+        """
+        if (not prov_status or object_name not in _EVENT_OBJECTS or
+                not CONF.controller_worker.event_notifications):
+            return None
+        try:
+            with self.db_session.begin():
+                prev_status = self.db_session.query(
+                    repo.model_class.provisioning_status).filter_by(
+                        id=record_id).scalar()
+                event_type = _event_type(object_name, prev_status,
+                                         prov_status)
+                if event_type is None:
+                    return None
+                obj = repo.get(self.db_session, id=record_id)
+                return (event_type, _event_payload(object_name, obj),
+                        prev_status)
+        except Exception as e:
+            LOG.warning('Could not prepare the event for %(name)s %(id)s: '
+                        '%(err)s', {'name': object_name, 'id': record_id,
+                                    'err': e})
+            return None
+
+    def _claim_event(self, repo, record_id, event, prov_status):
+        """Keep the event only if this report is the one that moved the row.
+
+        Two reports can read the same pending status concurrently; the
+        conditional write lets exactly one of them announce the transition.
+        """
+        if event is None:
+            return None
+        try:
+            claimed = self.db_session.query(repo.model_class).filter_by(
+                id=record_id, provisioning_status=event[2]).update(
+                    {consts.PROVISIONING_STATUS: prov_status},
+                    synchronize_session=False)
+        except Exception as e:
+            LOG.warning('Could not claim the event for %(id)s: %(err)s',
+                        {'id': record_id, 'err': e})
+            return None
+        return event if claimed else None
+
+    @staticmethod
+    def _send_event(event, record_kwargs, prov_status):
+        if event is None:
+            return
+        event_type, payload, _ = event
+        payload[consts.PROVISIONING_STATUS] = prov_status
+        for key in (consts.OPERATING_STATUS, consts.FLAVOR_ID):
+            if key in record_kwargs:
+                payload[key] = record_kwargs[key]
+        try:
+            _get_notifier().info({'project_id': payload['project_id']},
+                                 event_type, payload)
+        except Exception as e:
+            LOG.warning('Could not send %(event)s for %(id)s: %(err)s',
+                        {'event': event_type, 'id': payload['id'], 'err': e})
+
     def _process_status_update(self, repo, object_name, record,
                                delete_record=False):
         # Zero it out so that if the ID is missing from a record we do not
@@ -136,6 +313,8 @@ class DriverUpdater:
             record_id = record['id']
             record_kwargs = {}
             prov_status = record.get(consts.PROVISIONING_STATUS, None)
+            event = self._prepare_event(repo, object_name, record_id,
+                                        prov_status)
             if prov_status:
                 if prov_status == consts.DELETED:
                     if object_name == consts.LOADBALANCERS:
@@ -151,6 +330,7 @@ class DriverUpdater:
                     if delete_record and object_name != consts.LOADBALANCERS:
                         with self.db_session.begin():
                             repo.delete(self.db_session, id=record_id)
+                        self._send_event(event, record_kwargs, prov_status)
                         return
 
                 record_kwargs[consts.PROVISIONING_STATUS] = prov_status
@@ -164,9 +344,12 @@ class DriverUpdater:
                     if flavor_id and self._flavor_change_allowed(
                             record_id, flavor_id, prov_status):
                         record_kwargs[consts.FLAVOR_ID] = flavor_id
+                    event = self._claim_event(repo, record_id, event,
+                                              prov_status)
                     if record_kwargs:
                         repo.update(self.db_session, record_id,
                                     **record_kwargs)
+            self._send_event(event, record_kwargs, prov_status)
         except Exception as e:
             # We need to raise a failure here to notify the driver it is
             # sending bad status data.
