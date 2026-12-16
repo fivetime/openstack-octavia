@@ -102,6 +102,47 @@ event in Octavia follows the format of the following example:
     }
 
 
+Notifications from provider drivers
+===================================
+The events above are sent by the amphora driver's controller worker flows.
+Load balancers of provider drivers that report their status through the
+driver agent, such as the OVN provider, never run those flows. For them the
+driver agent sends the notifications when a provider's status update
+completes an operation:
+
+* a ``PENDING_CREATE`` or ``PENDING_UPDATE`` object reported ``ACTIVE``
+  produces ``octavia.<object>.create.end`` or ``octavia.<object>.update.end``;
+* an object reported ``DELETED`` produces ``octavia.<object>.delete.end``;
+* a pending object reported ``ERROR`` produces
+  ``octavia.<object>.<create|update|delete>.error``;
+* a status update that does not change the provisioning status sends
+  nothing.
+
+``<object>`` is one of ``loadbalancer``, ``listener``, ``pool``, ``member``,
+``healthmonitor``, ``l7policy`` and ``l7rule``. A provider reports the
+parent objects back to ``ACTIVE`` after a child operation, so creating a
+listener also produces ``octavia.loadbalancer.update.end``.
+
+These notifications differ from the amphora ones:
+
+* ``publisher_id`` is ``octavia.driver_agent``.
+* The payload is a fixed set of fields rather than the full object
+  dictionary: ``id``, ``<object>_id``, ``project_id``, ``loadbalancer_id``,
+  ``name``, ``admin_state_up``, ``provisioning_status`` and
+  ``operating_status``, plus a few fields per object type. Load balancer
+  events add ``description``, ``availability_zone``, ``flavor_id``,
+  ``provider`` and the VIP fields; member and health monitor events add
+  ``pool_id``. Certificates and secrets are never included.
+* The context carries only ``project_id``.
+
+The driver agent handles each status update in a forked process. Those
+processes hand their notifications to a single sender thread in the status
+listener process, which delivers them in order and flushes them when the
+driver agent stops, so asynchronous notification drivers such as Kafka do
+not lose them. If the message bus cannot keep up, notifications beyond
+10000 waiting ones are dropped and logged; a failure to send is logged and
+never fails the status update.
+
 Disabling Event Notifications
 =============================
 By default, event notifications are enabled (see configuring oslo messaging
