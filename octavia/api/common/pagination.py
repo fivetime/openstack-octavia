@@ -14,6 +14,7 @@
 
 import copy
 import itertools
+from urllib import parse
 
 from oslo_log import log as logging
 from pecan import request
@@ -41,6 +42,8 @@ class PaginationHelper:
                             'sort', 'sort_key', 'sort_dir',
                             'fields', 'page_reverse',
                             )
+    # The links set these parameters themselves for the page they point to.
+    _link_own_arguments = ('limit', 'marker', 'page_reverse')
 
     def __init__(self, params, sort_dir=constants.DEFAULT_SORT_DIR):
         """Pagination Helper takes params and a default sort direction
@@ -149,10 +152,11 @@ class PaginationHelper:
         links = []
         if model_list:
             prev_attr = [f"limit={self.limit}"]
-            if self.params.get('sort'):
-                prev_attr.append(f"sort={self.params.get('sort')}")
-            if self.params.get('sort_key'):
-                prev_attr.append(f"sort_key={self.params.get('sort_key')}")
+            # Keep sorting, filters and fields, or the other pages would
+            # list a different collection than this one.
+            kept_params = self._link_params()
+            if kept_params:
+                prev_attr.append(kept_params)
             next_attr = copy.copy(prev_attr)
             if self.marker:
                 prev_attr.append(f"marker={model_list[0].get('id')}")
@@ -174,6 +178,15 @@ class PaginationHelper:
                 links.append(next_link)
         links = [types.PageType(**link) for link in links]
         return links
+
+    def _link_params(self):
+        """Encode the request parameters the other pages must keep."""
+        params = [(k, v) for k, v in self.params.items()
+                  if k not in self._link_own_arguments and v is not None]
+        # ':' and ',' stay readable in sort=name:asc,id:desc, everything
+        # else is escaped ('+' in a timestamp offset would decode as a space).
+        return parse.urlencode(params, doseq=True, safe=':,',
+                               quote_via=parse.quote)
 
     def _apply_tags_filtering(self, params, model, query):
         if not getattr(model, "_tags", None):
