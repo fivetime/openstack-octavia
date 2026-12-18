@@ -644,8 +644,10 @@ class AllocateVIP(BaseNetworkTask):
             return
         vip_dict, additional_vips = result
         vip = data_models.Vip(**vip_dict)
-        vip.load_balancer = data_models.LoadBalancer(
-            **vip_dict['load_balancer'])
+        lb_dict = dict(vip_dict['load_balancer'])
+        # The database model adds the flavor, the data model takes none.
+        lb_dict.pop('flavor', None)
+        vip.load_balancer = data_models.LoadBalancer(**lb_dict)
         LOG.warning("Deallocating vip %s", vip.ip_address)
         try:
             self.network_driver.deallocate_vip(vip)
