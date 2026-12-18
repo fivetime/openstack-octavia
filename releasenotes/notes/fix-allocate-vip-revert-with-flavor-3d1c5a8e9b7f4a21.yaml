@@ -1,0 +1,7 @@
+---
+fixes:
+  - |
+    Fixed a load balancer with a flavor staying in ``PENDING_CREATE`` forever
+    when its creation failed. Releasing the VIP during the revert raised a
+    ``TypeError``, which stopped the revert before the load balancer was
+    marked ``ERROR``.

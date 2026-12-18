@@ -1281,6 +1281,22 @@ class TestNetworkTasks(base.TestCase):
         net.revert((vip_dict, additional_vips_mock), self.load_balancer_mock)
         mock_driver.deallocate_vip.assert_called_once_with(vip_model)
 
+    def test_allocate_vip_revert_with_flavor(self, mock_get_net_driver):
+        mock_driver = mock.MagicMock()
+        mock_get_net_driver.return_value = mock_driver
+        net = network_tasks.AllocateVIP()
+
+        # The database model gives the load balancer its flavor.
+        lb = copy.deepcopy(LB)
+        lb.flavor = o_data_models.Flavor(id=uuidutils.generate_uuid())
+        vip_model = copy.deepcopy(VIP)
+        vip_model.load_balancer = lb
+        vip_dict = vip_model.to_dict(recurse=True)
+        self.assertIn('flavor', vip_dict['load_balancer'])
+
+        net.revert((vip_dict, []), self.load_balancer_mock)
+        mock_driver.deallocate_vip.assert_called_once()
+
     @mock.patch('octavia.db.repositories.LoadBalancerRepository.get')
     @mock.patch('octavia.db.api.get_session', return_value=_session_mock)
     def test_allocate_vip_for_failover(self, mock_get_session, mock_get_lb,
