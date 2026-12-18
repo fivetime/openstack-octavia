@@ -79,7 +79,17 @@ L7 rules have the following types:
 * ``HOST_NAME``: The rule does a comparison between the HTTP/1.1 hostname in
   the request against the value parameter in the rule.
 * ``PATH``: The rule compares the path portion of the HTTP URI against the
-  value parameter in the rule.
+  value parameter in the rule. Note that in the reference implementation
+  (amphora driver using HAProxy), this comparison evaluates the raw,
+  unnormalized URI as received in the HTTP request line. It does not normalize
+  redundant slashes (e.g. ``//``), resolve relative path traversal segments
+  (e.g. ``/../``), or URL-decode percent-encoded entities (e.g. ``%62``).
+  Because backend application servers (such as Nginx, Apache, Tomcat, or
+  Spring) commonly normalize request paths prior to routing, path-based
+  filtering policies (such as ``REJECT``) should not be relied upon as the sole
+  security access control mechanism. Robust access control and endpoint
+  protection should always be enforced directly at the backend application
+  layer.
 * ``FILE_TYPE``: The rule compares the last portion of the URI against the
   value parameter in the rule. (eg. "txt", "jpg", etc.)
 * ``HEADER``: The rule looks for a header defined in the key parameter and
@@ -142,7 +152,11 @@ If an L7 policy matches a given request, then that policy's action is executed.
 The following are the actions an L7 Policy may take:
 
 * ``REJECT``: The request is denied with an appropriate response code, and not
-  forwarded on to any back-end pool.
+  forwarded on to any back-end pool. When using ``REJECT`` policies based on
+  ``PATH`` rules, keep in mind that backend servers typically normalize paths,
+  which could allow specially crafted requests (e.g. redundant slashes or
+  path traversal) to bypass load balancer rejection rules if backend security
+  controls are absent.
 * ``REDIRECT_TO_URL``: The request is sent an HTTP redirect to the URL defined
   in the ``redirect_url`` parameter.
 * ``REDIRECT_TO_POOL``: The request is forwarded to the back-end pool

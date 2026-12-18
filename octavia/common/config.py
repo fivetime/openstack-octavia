@@ -27,6 +27,7 @@ from oslo_db import options as db_options
 from oslo_log import log as logging
 import oslo_messaging as messaging
 from oslo_middleware import cors
+from oslo_middleware import tracing
 
 from octavia.certificates.common import local
 from octavia.common import constants
@@ -328,6 +329,13 @@ health_manager_opts = [
                        '192.168.0.1:5555'),
                 mutable=True,
                 default=[]),
+    cfg.IntOpt('heartbeat_use_tcp_threshold',
+               help=_('Send the heartbeat message via TCP instead of UDP '
+                      'if the payload is larger than the configured value. '
+                      'Set to -1 (default) to always use UDP. '
+                      'Set to 0 to always use TCP. '),
+               mutable=True,
+               default=-1),
     cfg.IntOpt('heartbeat_interval',
                default=10,
                mutable=True,
@@ -1082,6 +1090,7 @@ def set_lib_defaults():
     """
 
     set_cors_middleware_defaults()
+    set_tracing_middleware_defaults()
 
 
 def set_cors_middleware_defaults():
@@ -1091,3 +1100,8 @@ def set_cors_middleware_defaults():
         allow_methods=['GET', 'PUT', 'POST', 'DELETE'],
         expose_headers=['X-Auth-Token', 'X-Openstack-Request-Id']
     )
+
+
+def set_tracing_middleware_defaults():
+    """Update default configuration options for oslo.middleware tracing."""
+    tracing.set_defaults(service_name='octavia-api')

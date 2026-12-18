@@ -245,7 +245,6 @@ function octavia_configure {
     iniset $OCTAVIA_CONF controller_worker amp_image_tag ${OCTAVIA_AMP_IMAGE_TAG}
     iniset $OCTAVIA_CONF controller_worker amp_timezone $(readlink -e /etc/localtime | sed "s/\/usr\/share\/zoneinfo\///")
 
-    iniuncomment $OCTAVIA_CONF health_manager heartbeat_key
     iniset $OCTAVIA_CONF health_manager heartbeat_key ${OCTAVIA_HEALTH_KEY}
 
     iniset $OCTAVIA_CONF house_keeping amphora_expiry_age ${OCTAVIA_AMP_EXPIRY_AGE}
@@ -255,18 +254,6 @@ function octavia_configure {
 
     iniset $OCTAVIA_CONF oslo_messaging rpc_thread_pool_size 2
     iniset $OCTAVIA_CONF oslo_messaging topic octavia_prov
-
-    # Uncomment other default options
-    iniuncomment $OCTAVIA_CONF haproxy_amphora base_path
-    iniuncomment $OCTAVIA_CONF haproxy_amphora base_cert_dir
-    iniuncomment $OCTAVIA_CONF haproxy_amphora connection_max_retries
-    iniuncomment $OCTAVIA_CONF haproxy_amphora connection_retry_interval
-    iniuncomment $OCTAVIA_CONF haproxy_amphora rest_request_conn_timeout
-    iniuncomment $OCTAVIA_CONF haproxy_amphora rest_request_read_timeout
-    iniuncomment $OCTAVIA_CONF controller_worker amp_active_retries
-    iniuncomment $OCTAVIA_CONF controller_worker amp_active_wait_sec
-    iniuncomment $OCTAVIA_CONF controller_worker workers
-    iniuncomment $OCTAVIA_CONF controller_worker loadbalancer_topology
 
     iniset $OCTAVIA_CONF controller_worker loadbalancer_topology ${OCTAVIA_LB_TOPOLOGY}
 
@@ -411,6 +398,7 @@ function create_mgmt_network_interface {
         sudo nft insert rule inet octavia o-hm0-incoming iifname "o-hm0" counter log drop
         sudo nft insert rule inet octavia o-hm0-incoming iifname "o-hm0" meta l4proto ipv6-icmp counter accept
         sudo nft insert rule inet octavia o-hm0-incoming iifname "o-hm0" udp dport $OCTAVIA_HM_LISTEN_PORT counter accept
+        sudo nft insert rule inet octavia o-hm0-incoming iifname "o-hm0" tcp dport $OCTAVIA_HM_LISTEN_PORT counter accept
         sudo nft insert rule inet octavia o-hm0-incoming iifname "o-hm0" udp dport $OCTAVIA_AMP_LOG_ADMIN_PORT counter accept
         sudo nft insert rule inet octavia o-hm0-incoming iifname "o-hm0" udp dport $OCTAVIA_AMP_LOG_TENANT_PORT counter accept
         sudo nft insert rule inet octavia o-hm0-incoming iifname "o-hm0" ct state related,established accept
@@ -419,10 +407,12 @@ function create_mgmt_network_interface {
             # Allow the required IPv6 ICMP messages
             sudo ip6tables -I INPUT -i o-hm0 -p ipv6-icmp -j ACCEPT
             sudo ip6tables -I INPUT -i o-hm0 -p udp --dport $OCTAVIA_HM_LISTEN_PORT -j ACCEPT
+            sudo ip6tables -I INPUT -i o-hm0 -p tcp --dport $OCTAVIA_HM_LISTEN_PORT -j ACCEPT
             sudo ip6tables -I INPUT -i o-hm0 -p udp --dport $OCTAVIA_AMP_LOG_ADMIN_PORT -j ACCEPT
             sudo ip6tables -I INPUT -i o-hm0 -p udp --dport $OCTAVIA_AMP_LOG_TENANT_PORT -j ACCEPT
         else
             sudo iptables -I INPUT -i o-hm0 -p udp --dport $OCTAVIA_HM_LISTEN_PORT -j ACCEPT
+            sudo iptables -I INPUT -i o-hm0 -p tcp --dport $OCTAVIA_HM_LISTEN_PORT -j ACCEPT
             sudo iptables -I INPUT -i o-hm0 -p udp --dport $OCTAVIA_AMP_LOG_ADMIN_PORT -j ACCEPT
             sudo iptables -I INPUT -i o-hm0 -p udp --dport $OCTAVIA_AMP_LOG_TENANT_PORT -j ACCEPT
         fi
@@ -475,10 +465,12 @@ function build_mgmt_network {
     if [ $SERVICE_IP_VERSION == '6' ] ; then
         openstack security group rule create --protocol ipv6-icmp --ethertype IPv6 --remote-ip ::/0 lb-health-mgr-sec-grp
         openstack security group rule create --protocol udp --dst-port $OCTAVIA_HM_LISTEN_PORT --ethertype IPv6 --remote-ip ::/0 lb-health-mgr-sec-grp
+        openstack security group rule create --protocol tcp --dst-port $OCTAVIA_HM_LISTEN_PORT --ethertype IPv6 --remote-ip ::/0 lb-health-mgr-sec-grp
         openstack security group rule create --protocol udp --dst-port $OCTAVIA_AMP_LOG_ADMIN_PORT --ethertype IPv6 --remote-ip ::/0 lb-health-mgr-sec-grp
         openstack security group rule create --protocol udp --dst-port $OCTAVIA_AMP_LOG_TENANT_PORT --ethertype IPv6 --remote-ip ::/0 lb-health-mgr-sec-grp
     else
         openstack security group rule create --protocol udp --dst-port $OCTAVIA_HM_LISTEN_PORT lb-health-mgr-sec-grp
+        openstack security group rule create --protocol tcp --dst-port $OCTAVIA_HM_LISTEN_PORT lb-health-mgr-sec-grp
         openstack security group rule create --protocol udp --dst-port $OCTAVIA_AMP_LOG_ADMIN_PORT lb-health-mgr-sec-grp
         openstack security group rule create --protocol udp --dst-port $OCTAVIA_AMP_LOG_TENANT_PORT lb-health-mgr-sec-grp
     fi
@@ -653,8 +645,6 @@ function octavia_cleanup {
 
     sudo rm -rf $OCTAVIA_DIR/bin/dual_ca
     sudo rm -rf $OCTAVIA_DIR/bin/single_ca
-
-    sudo rm -rf $NOVA_STATE_PATH $NOVA_AUTH_CACHE_DIR
 
     if [[ ${OCTAVIA_ENABLE_AMPHORAV2_JOBBOARD} == True ]]; then
         uninstall_redis
