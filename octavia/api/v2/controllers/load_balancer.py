@@ -277,6 +277,17 @@ class LoadBalancersController(base.BaseController):
             raise exceptions.ValidationException(detail=_(
                 'All VIP subnets must belong to the same network.'
             ))
+        # Validate that each address belongs to its subnet
+        addresses = [(load_balancer.vip_address, load_balancer.vip_subnet_id)]
+        addresses.extend((vip.ip_address, vip.subnet_id)
+                         for vip in load_balancer.additional_vips)
+        for address, subnet_id in addresses:
+            cidr = used_subnets[subnet_id].cidr
+            if address and cidr and not validate.is_ip_member_of_cidr(
+                    address, cidr):
+                raise exceptions.ValidationException(detail=_(
+                    "VIP address %(address)s is not in subnet %(subnet)s."
+                ) % {'address': address, 'subnet': subnet_id})
         # Fill the network_id for each additional_vip
         for vip in load_balancer.additional_vips:
             vip.network_id = used_subnets[vip.subnet_id].network_id

@@ -1,0 +1,7 @@
+---
+fixes:
+  - |
+    Creating a load balancer with a ``vip_subnet_id`` and a ``vip_address``
+    outside of that subnet, or an additional VIP with an address outside of
+    its subnet, is now refused with a 400. Before, the provider driver
+    failed to create the port and the request returned a 500.

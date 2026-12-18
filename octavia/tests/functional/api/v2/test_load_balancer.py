@@ -480,7 +480,9 @@ class TestLoadBalancer(base.BaseAPITest):
             "octavia.network.drivers.noop_driver.driver.NoopManager"
                 ".get_subnet") as mock_get_subnet:
             mock_get_network.return_value = network
-            mock_get_subnet.side_effect = [subnet1, subnet2]
+            subnets = {subnet.id: subnet for subnet in (subnet1, subnet2)}
+            mock_get_subnet.side_effect = (
+                lambda subnet_id, **kwargs: subnets[subnet_id])
             response = self.post(self.LBS_PATH, body)
         api_lb = response.json.get(self.root_tag)
         self._assert_request_matches_response(lb_json, api_lb)
@@ -514,7 +516,9 @@ class TestLoadBalancer(base.BaseAPITest):
             "octavia.network.drivers.noop_driver.driver.NoopManager"
                 ".get_subnet") as mock_get_subnet:
             mock_get_network.return_value = network
-            mock_get_subnet.side_effect = [subnet1, subnet2]
+            subnets = {subnet.id: subnet for subnet in (subnet1, subnet2)}
+            mock_get_subnet.side_effect = (
+                lambda subnet_id, **kwargs: subnets[subnet_id])
             response = self.post(self.LBS_PATH, body)
         api_lb = response.json.get(self.root_tag)
         self._assert_request_matches_response(lb_json, api_lb)
@@ -684,6 +688,56 @@ class TestLoadBalancer(base.BaseAPITest):
         self.assertEqual(network.id, api_lb.get('vip_network_id'))
         self.assertEqual(port.id, api_lb.get('vip_port_id'))
 
+    def _test_create_with_address_out_of_subnet(self, lb_json, address,
+                                                subnets):
+        subnets = {subnet.id: subnet for subnet in subnets}
+        lb_json['project_id'] = self.project_id
+        with mock.patch(
+                "octavia.network.drivers.noop_driver.driver.NoopManager"
+                ".get_network") as mock_get_network, mock.patch(
+            "octavia.network.drivers.noop_driver.driver.NoopManager."
+                "get_subnet") as mock_get_subnet, mock.patch(
+            "octavia.api.drivers.noop_driver.driver.NoopManager."
+                "create_vip_port") as mock_create_vip_port:
+            mock_get_network.return_value = network_models.Network(
+                id=next(iter(subnets.values())).network_id,
+                subnets=list(subnets))
+            mock_get_subnet.side_effect = (
+                lambda subnet_id, **kwargs: subnets[subnet_id])
+            response = self.post(self.LBS_PATH, self._build_body(lb_json),
+                                 status=400)
+        self.assertEqual(
+            'Validation failure: VIP address %s is not in subnet %s.' % (
+                address, list(subnets)[-1]),
+            response.json.get('faultstring'))
+        mock_create_vip_port.assert_not_called()
+
+    def _subnet(self, cidr, network_id=None):
+        return network_models.Subnet(
+            id=uuidutils.generate_uuid(), cidr=cidr,
+            network_id=network_id or uuidutils.generate_uuid())
+
+    def test_create_with_vip_subnet_and_address_out_of_it(self):
+        subnet = self._subnet('192.0.2.0/24')
+        self._test_create_with_address_out_of_subnet(
+            {'vip_subnet_id': subnet.id, 'vip_address': '198.51.100.9'},
+            '198.51.100.9', [subnet])
+
+    def test_create_with_vip_network_subnet_and_address_out_of_it(self):
+        subnet = self._subnet('2001:db8::/64')
+        self._test_create_with_address_out_of_subnet(
+            {'vip_network_id': subnet.network_id, 'vip_subnet_id': subnet.id,
+             'vip_address': '2001:db8:1::9'}, '2001:db8:1::9', [subnet])
+
+    def test_create_with_additional_vip_address_out_of_its_subnet(self):
+        subnet = self._subnet('192.0.2.0/24')
+        other = self._subnet('2001:db8::/64', subnet.network_id)
+        self._test_create_with_address_out_of_subnet(
+            {'vip_subnet_id': subnet.id, 'vip_address': '192.0.2.9',
+             'additional_vips': [{'subnet_id': other.id,
+                                  'ip_address': '192.0.2.10'}]},
+            '192.0.2.10', [subnet, other])
+
     def test_create_with_multiple_vips(self):
         subnet1 = network_models.Subnet(id=uuidutils.generate_uuid(),
                                         cidr='10.0.0.0/24',
@@ -724,7 +778,10 @@ class TestLoadBalancer(base.BaseAPITest):
                 ".get_subnet") as mock_get_subnet:
             mock_get_network.return_value = network
             mock_get_port.return_value = port
-            mock_get_subnet.side_effect = [subnet1, subnet2, subnet3, subnet1]
+            subnets = {subnet.id: subnet
+                       for subnet in (subnet1, subnet2, subnet3)}
+            mock_get_subnet.side_effect = (
+                lambda subnet_id, **kwargs: subnets[subnet_id])
             response = self.post(self.LBS_PATH, body)
         api_lb = response.json.get(self.root_tag)
         self._assert_request_matches_response(lb_json, api_lb)
