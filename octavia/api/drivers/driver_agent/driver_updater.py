@@ -26,6 +26,7 @@ from octavia.common import constants as consts
 from octavia.common import data_models
 from octavia.common import utils
 from octavia.db import api as db_apis
+from octavia.db import models
 from octavia.db import repositories as repo
 from octavia.statistics import stats_base
 
@@ -154,6 +155,12 @@ class DriverUpdater:
 
     def _check_for_lb_vip_deallocate(self, repo, lb_id):
         with self.db_session.begin():
+            # Ask for the one column first: loading the load balancer also
+            # loads every listener, pool and member below it.
+            owned = self.db_session.query(models.Vip.octavia_owned).filter_by(
+                load_balancer_id=lb_id).scalar()
+            if not owned:
+                return
             lb = repo.get(self.db_session, id=lb_id)
         if lb.vip.octavia_owned:
             vip = lb.vip
@@ -166,7 +173,11 @@ class DriverUpdater:
     def _decrement_quota(self, repo, object_name, record_id):
         lock_session = self.db_session
         lock_session.begin()
-        db_object = repo.get(lock_session, id=record_id)
+        # Two columns are all this needs: repo.get() would load the whole
+        # load balancer once for every object a cascade delete reports.
+        db_object = lock_session.query(
+            repo.model_class.provisioning_status,
+            repo.model_class.project_id).filter_by(id=record_id).first()
         if db_object is None:
             lock_session.rollback()
             msg = ('{} with ID of {} is not present in the '
