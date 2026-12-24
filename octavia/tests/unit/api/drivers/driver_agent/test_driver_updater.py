@@ -79,6 +79,8 @@ class TestDriverUpdater(base.TestCase):
         self.lb_data_model = 'FakeLBDataModel'
         self.mock_lb_repo.model_class.__data_model__ = self.lb_data_model
         self.mock_lb_repo.get.return_value = mock_lb
+        self.mock_row = self.mock_session.query.return_value.filter_by
+        self.mock_row.return_value.first.return_value = mock_lb
         publish = mock.patch.object(driver_updater.event_relay, 'publish')
         self.publish = publish.start()
         self.addCleanup(publish.stop)
@@ -103,6 +105,14 @@ class TestDriverUpdater(base.TestCase):
         self.driver_updater._check_for_lb_vip_deallocate(mock_repo, 'bogus_id')
         mock_net_drvr.deallocate_vip.assert_not_called()
 
+        # A VIP Octavia does not own never loads the load balancer.
+        mock_repo.reset_mock()
+        scalar = self.mock_session.query.return_value.filter_by.return_value
+        scalar.scalar.return_value = False
+        self.driver_updater._check_for_lb_vip_deallocate(mock_repo, 'bogus_id')
+        mock_repo.get.assert_not_called()
+        mock_net_drvr.deallocate_vip.assert_not_called()
+
     @mock.patch('octavia.db.repositories.Repositories.decrement_quota')
     @mock.patch('octavia.db.api.get_session')
     def test_decrement_quota(self, mock_get_session, mock_dec_quota):
@@ -116,6 +126,12 @@ class TestDriverUpdater(base.TestCase):
             self.lb_project_id)
         self.mock_session.commit.assert_called_once()
         self.mock_session.rollback.assert_not_called()
+        # Only the two columns are read, never the whole object.
+        self.mock_session.query.assert_called_once_with(
+            self.mock_lb_repo.model_class.provisioning_status,
+            self.mock_lb_repo.model_class.project_id)
+        self.mock_row.assert_called_once_with(id=self.lb_id)
+        self.mock_lb_repo.get.assert_not_called()
 
         # Test exception path
         mock_dec_quota.reset_mock()
@@ -138,11 +154,19 @@ class TestDriverUpdater(base.TestCase):
         mock_lb.provisioning_status = lib_consts.DELETED
         mock_lb_repo = mock.MagicMock()
         mock_lb_repo.model_class.__data_model__ = self.lb_data_model
-        mock_lb_repo.get.return_value = mock_lb
+        self.mock_row.return_value.first.return_value = mock_lb
         self.driver_updater._decrement_quota(mock_lb_repo,
                                              'FakeName', self.lb_id)
         mock_dec_quota.assert_not_called()
         self.mock_session.commit.assert_not_called()
+        self.mock_session.rollback.assert_called_once()
+
+        # Test not found path
+        self.mock_session.reset_mock()
+        self.mock_row.return_value.first.return_value = None
+        self.assertRaises(driver_exceptions.NotFound,
+                          self.driver_updater._decrement_quota,
+                          mock_lb_repo, 'FakeName', self.lb_id)
         self.mock_session.rollback.assert_called_once()
 
     @mock.patch('octavia.api.drivers.driver_agent.driver_updater.'
