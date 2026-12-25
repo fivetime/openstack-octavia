@@ -135,11 +135,15 @@ class TestDriverAgentCMD(base.TestCase):
     def test_main(self, mock_prep_srvc, mock_gmr, mock_multiprocessing,
                   mock_kill):
         mock_exit_event = mock.MagicMock()
-        mock_multiprocessing.Event.return_value = mock_exit_event
+        mock_listener_exit_event = mock.MagicMock()
+        mock_multiprocessing.Event.side_effect = [
+            mock_exit_event, mock_listener_exit_event] * 6
         mock_status_listener_proc = mock.MagicMock()
         mock_stats_listener_proc = mock.MagicMock()
         mock_get_listener_proc = mock.MagicMock()
         mock_multiprocessing.Process.side_effect = [
+            mock_status_listener_proc, mock_stats_listener_proc,
+            mock_get_listener_proc,
             mock_status_listener_proc, mock_stats_listener_proc,
             mock_get_listener_proc,
             mock_status_listener_proc, mock_stats_listener_proc,
@@ -157,21 +161,21 @@ class TestDriverAgentCMD(base.TestCase):
         mock_stats_listener_proc.start.assert_called_once()
         mock_get_listener_proc.start.assert_called_once()
         process_calls = [mock.call(
-            args=(mock_exit_event,
+            args=(mock_listener_exit_event,
                   'status_listener',
                   octavia.api.drivers.driver_agent.driver_listener.
                   status_listener),
             name='status_listener',
             target=driver_agent._process_wrapper),
             mock.call(
-                args=(mock_exit_event,
+                args=(mock_listener_exit_event,
                       'stats_listener',
                       octavia.api.drivers.driver_agent.driver_listener.
                       stats_listener),
                 name='stats_listener',
                 target=driver_agent._process_wrapper),
             mock.call(
-                args=(mock_exit_event,
+                args=(mock_listener_exit_event,
                       'get_listener',
                       octavia.api.drivers.driver_agent.driver_listener.
                       get_listener),
@@ -183,6 +187,23 @@ class TestDriverAgentCMD(base.TestCase):
         mock_stats_listener_proc.join.side_effect = [KeyboardInterrupt, None]
         driver_agent.main()
         mock_exit_event.set.assert_called_once()
+
+        mock_listener_exit_event.set.assert_called_once()
+
+        # The listeners are told to stop after the provider agents ended
+        mock_exit_event.reset_mock()
+        mock_listener_exit_event.reset_mock()
+        mock_stats_listener_proc.join.side_effect = [KeyboardInterrupt, None]
+        mock_provider_proc = mock.MagicMock()
+        mock_provider_proc.exitcode = 0
+        calls = mock.Mock()
+        calls.attach_mock(mock_exit_event.set, 'agents')
+        calls.attach_mock(mock_provider_proc.join, 'join')
+        calls.attach_mock(mock_listener_exit_event.set, 'listeners')
+        driver_agent.PROVIDER_AGENT_PROCESSES = [mock_provider_proc]
+        driver_agent.main()
+        self.assertEqual(['agents', 'join', 'listeners'],
+                         [call[0] for call in calls.mock_calls])
 
         # Test keyboard interrupt with provider agents
         mock_exit_event.reset_mock()

@@ -107,10 +107,14 @@ def main():
 
     processes = []
     exit_event = multiproc.Event()
+    # The listeners stop after the provider agents: an agent that finishes
+    # what it has taken still reports it to the status listener.
+    listener_exit_event = multiproc.Event()
 
     status_listener_proc = multiproc.Process(
         name='status_listener', target=_process_wrapper,
-        args=(exit_event, 'status_listener', driver_listener.status_listener))
+        args=(listener_exit_event, 'status_listener',
+              driver_listener.status_listener))
     processes.append(status_listener_proc)
 
     LOG.info("Driver agent status listener process starts:")
@@ -118,7 +122,8 @@ def main():
 
     stats_listener_proc = multiproc.Process(
         name='stats_listener', target=_process_wrapper,
-        args=(exit_event, 'stats_listener', driver_listener.stats_listener))
+        args=(listener_exit_event, 'stats_listener',
+              driver_listener.stats_listener))
     processes.append(stats_listener_proc)
 
     LOG.info("Driver agent statistics listener process starts:")
@@ -126,7 +131,8 @@ def main():
 
     get_listener_proc = multiproc.Process(
         name='get_listener', target=_process_wrapper,
-        args=(exit_event, 'get_listener', driver_listener.get_listener))
+        args=(listener_exit_event, 'get_listener',
+              driver_listener.get_listener))
     processes.append(get_listener_proc)
 
     LOG.info("Driver agent get listener process starts:")
@@ -137,9 +143,6 @@ def main():
     def process_cleanup(*args, **kwargs):
         LOG.info("Driver agent exiting due to signal.")
         exit_event.set()
-        status_listener_proc.join()
-        stats_listener_proc.join()
-        get_listener_proc.join()
 
         for proc in PROVIDER_AGENT_PROCESSES:
             LOG.info('Waiting up to %s seconds for provider agent "%s" to '
@@ -163,6 +166,11 @@ def main():
             else:
                 LOG.info('Provider agent "%s" has successfully shutdown.',
                          proc.name)
+
+        listener_exit_event.set()
+        status_listener_proc.join()
+        stats_listener_proc.join()
+        get_listener_proc.join()
 
     signal.signal(signal.SIGTERM, process_cleanup)
     signal.signal(signal.SIGHUP, partial(
