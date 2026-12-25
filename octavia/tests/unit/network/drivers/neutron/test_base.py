@@ -46,6 +46,7 @@ class TestBaseNeutronNetworkDriver(base.TestCase):
 
     def setUp(self):
         super().setUp()
+        neutron_base._EXTENSIONS.clear()
         with mock.patch('octavia.common.clients.openstack.connection.'
                         'Connection', autospec=True) as os_connection:
             self._original_find_extension = (
@@ -65,6 +66,22 @@ class TestBaseNeutronNetworkDriver(base.TestCase):
             self.assertFalse(self.driver._check_extension_enabled('TEST2'))
             show_extension.assert_has_calls(
                 [mock.call('TEST1'), mock.call('TEST2')])
+
+    def test__check_extension_enabled_asks_once_for_the_process(self):
+        with mock.patch.object(self.driver.network_proxy, "find_extension",
+                               return_value='alias') as find:
+            self.assertTrue(self.driver._check_extension_enabled('TEST1'))
+            other = self._instantiate_partial_abc(
+                neutron_base.BaseNeutronDriver)
+            self.assertTrue(other._check_extension_enabled('TEST1'))
+            find.assert_called_once_with('TEST1')
+            # Not for ever: Neutron may be given the extension later.
+            enabled, when = neutron_base._EXTENSIONS['TEST1']
+            neutron_base._EXTENSIONS['TEST1'] = (
+                enabled, when - neutron_base._EXTENSIONS_SECONDS)
+            other._check_extension_cache.clear()
+            find.return_value = None
+            self.assertFalse(other._check_extension_enabled('TEST1'))
 
     def test__check_extension_enabled_cached(self):
         with mock.patch.object(self.driver.network_proxy, "find_extension",

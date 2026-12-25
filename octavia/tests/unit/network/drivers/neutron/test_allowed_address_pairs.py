@@ -60,6 +60,7 @@ class TestAllowedAddressPairsDriver(base.TestCase):
 
     def setUp(self):
         super().setUp()
+        neutron_base._EXTENSIONS.clear()
         with mock.patch('octavia.common.clients.openstack.connection'
                         '.Connection', autospec=True) as os_connection:
             with mock.patch('stevedore.driver.DriverManager.driver',

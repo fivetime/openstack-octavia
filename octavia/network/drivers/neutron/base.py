@@ -12,6 +12,7 @@
 #    License for the specific language governing permissions and limitations
 #    under the License.
 
+import time
 import typing
 
 from openstack.connection import Connection
@@ -38,6 +39,11 @@ CONF_GROUP = 'neutron'
 
 CONF = cfg.CONF
 
+# What Neutron said of an extension, by alias: (enabled, when). Kept for the
+# process, as every request makes a driver object and each asked again.
+_EXTENSIONS = {}
+_EXTENSIONS_SECONDS = 300
+
 
 class BaseNeutronDriver(base.AbstractNetworkDriver):
     def __init__(self):
@@ -62,14 +68,17 @@ class BaseNeutronDriver(base.AbstractNetworkDriver):
                           'status': 'enabled' if status else 'disabled'
                       })
         else:
-            if self.network_proxy.find_extension(extension_alias):
-                LOG.debug('Neutron extension %(ext)s found enabled',
-                          {'ext': extension_alias})
-                self._check_extension_cache[extension_alias] = True
-            else:
-                LOG.debug('Neutron extension %(ext)s is not enabled',
-                          {'ext': extension_alias})
-                self._check_extension_cache[extension_alias] = False
+            known = _EXTENSIONS.get(extension_alias)
+            if (not known or
+                    time.monotonic() - known[1] >= _EXTENSIONS_SECONDS):
+                enabled = bool(
+                    self.network_proxy.find_extension(extension_alias))
+                LOG.debug('Neutron extension %(ext)s is %(status)s',
+                          {'ext': extension_alias,
+                           'status': 'enabled' if enabled else 'not enabled'})
+                known = _EXTENSIONS[extension_alias] = (
+                    enabled, time.monotonic())
+            self._check_extension_cache[extension_alias] = known[0]
         return self._check_extension_cache[extension_alias]
 
     def _port_to_vip(self, port, load_balancer, octavia_owned=False):
