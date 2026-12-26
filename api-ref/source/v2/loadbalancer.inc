@@ -658,8 +658,8 @@ Resize a load balancer
 
 Performs a resize of a load balancer to a new flavor.
 
-This operation is only available to users with load balancer administrative
-rights.
+By default, this operation is available to members of the project that owns the
+load balancer and to users with load balancer administrative rights.
 
 .. rest_status_code:: success ../http-status.yaml
 
