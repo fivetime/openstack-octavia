@@ -1925,6 +1925,18 @@ class AllRepositoriesTest(base.OctaviaDBTestBase):
         self.assertEqual(2, self.repos.quotas.get(
             self.session, project_id=project_id).in_use_l7rule)
 
+    def test_add_members_in_use_project_busy(self):
+        project_id = uuidutils.generate_uuid()
+        self.repos.quotas.update(self.session, project_id,
+                                 quota={'in_use_member': 1})
+        self.session.commit()
+        session = mock.MagicMock()
+        session.query.side_effect = db_exception.DBDeadlock
+
+        self.assertRaises(exceptions.ProjectBusyException,
+                          self.repos.add_members_in_use,
+                          session, project_id, 1)
+
     def test_decrement_quota(self):
         # Test decrement on non-existent quota with noauth
         project_id = uuidutils.generate_uuid()
