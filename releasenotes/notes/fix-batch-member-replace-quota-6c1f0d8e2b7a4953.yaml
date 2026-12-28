@@ -1,0 +1,7 @@
+---
+fixes:
+  - |
+    Fixed the member quota in use after a batch member update that replaces
+    members. It was too low by the number of replaced members, which let the
+    project go over its member quota. Replacing members does not require any
+    free quota, as before.

@@ -634,6 +634,35 @@ class Repositories:
             raise exceptions.ProjectBusyException() from e
         return False
 
+    def add_members_in_use(self, session, project_id, quantity):
+        """Adds members to the quota in use without checking the limit
+
+        :param session: Context database session
+        :param project_id: Project ID the members belong to
+        :param quantity: Number of members to add
+        :returns: None
+        """
+        if CONF.api_settings.auth_strategy == consts.NOAUTH:
+            return
+        self.quotas.ensure_project_exists(project_id)
+        try:
+            quotas = (session.query(models.Quotas)
+                      .filter_by(project_id=project_id)
+                      .populate_existing()
+                      .with_for_update()
+                      .first())
+        except db_exception.DBDeadlock as e:
+            LOG.warning('Quota project lock timed out for project: %(proj)s',
+                        {'proj': project_id})
+            raise exceptions.ProjectBusyException() from e
+        in_use = quotas.in_use_member
+        if not in_use:
+            # Not counted yet, see check_quota_met
+            in_use = session.query(models.Member).filter(
+                models.Member.project_id == project_id,
+                models.Member.provisioning_status != consts.DELETED).count()
+        quotas.in_use_member = in_use + quantity
+
     def decrement_quota(self, lock_session, _class, project_id, quantity=1):
         """Decrements the object quota for a project
 

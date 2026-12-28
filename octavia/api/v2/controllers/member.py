@@ -487,6 +487,15 @@ class MembersController(MemberController):
                     db_pool.project_id, count=member_count_diff):
                 raise exceptions.QuotaException(
                     resource=data_models.Member._name())
+            if not additive_only:
+                # Every deleted member leaves the quota on its own once it is
+                # gone, so the members that take their place must be in use
+                # as well. Not checked: the total does not grow, and a full
+                # quota must not prevent a replacement.
+                replaced = min(len(new_members), len(deleted_members))
+                if replaced:
+                    self.repositories.add_members_in_use(
+                        context.session, db_pool.project_id, replaced)
 
             # NOTE(mnaser): In order to avoid hitting the Neutron API hard
             # when creating many new members, we cache the

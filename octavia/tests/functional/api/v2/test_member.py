@@ -1245,6 +1245,84 @@ class TestMember(base.BaseAPITest):
         member = {'address': '192.0.2.3', 'protocol_port': 81}
         self.post(self.members_path, self._build_body(member), status=403)
 
+    def _batch_with_quota(self, new_ports, status, quota, additive_only=False,
+                          uncounted=False):
+        """Replace members 80 and 81, return the use before and after deletes.
+
+        The members to delete leave the quota when the provider reports them
+        deleted, as the driver agent and the amphora flows do.
+        """
+        # Without authentication there is no quota
+        self.conf.config(group='api_settings',
+                         auth_strategy=constants.TESTING)
+        self.useFixture(fixtures.MockPatch(
+            'oslo_context.context.RequestContext.to_policy_values',
+            return_value={'roles': ['load-balancer_member', 'member'],
+                          'project_id': self.project_id}))
+        repos = repositories.Repositories()
+        repos.quotas.update(self.session, self.project_id,
+                            quota={'member': quota, 'in_use_member': 0})
+        self.session.commit()
+        for port in (80, 81):
+            self.create_member(self.pool_id, '192.0.2.1', port)
+            self.set_lb_status(self.lb_id)
+
+        def in_use():
+            self.session.expire_all()
+            return repos.quotas.get(
+                self.session, project_id=self.project_id).in_use_member
+
+        self.assertEqual(2, in_use())
+        if uncounted:
+            repos.quotas.update(self.session, self.project_id,
+                                quota={'in_use_member': None})
+            self.session.commit()
+        path = self.members_path
+        if additive_only:
+            path += '?additive_only=True'
+        self.put(path, {self.root_tag_list: [
+            {'address': '192.0.2.1', 'protocol_port': port}
+            for port in new_ports]}, status=status)
+        before = in_use()
+        for member in self.get(self.members_path).json[self.root_tag_list]:
+            if member['provisioning_status'] == constants.PENDING_DELETE:
+                repos.decrement_quota(self.session, data_models.Member,
+                                      self.project_id)
+        self.session.commit()
+        return before, in_use()
+
+    def test_batch_replace_members_quota(self):
+        self.assertEqual((4, 2), self._batch_with_quota(
+            [90, 91], status=202, quota=10))
+
+    def test_batch_replace_members_quota_full(self):
+        self.assertEqual((4, 2), self._batch_with_quota(
+            [90, 91], status=202, quota=2))
+
+    def test_batch_replace_members_quota_not_counted_yet(self):
+        self.assertEqual((4, 2), self._batch_with_quota(
+            [90, 91], status=202, quota=2, uncounted=True))
+
+    def test_batch_replace_with_more_members_quota(self):
+        self.assertEqual((5, 3), self._batch_with_quota(
+            [90, 91, 92], status=202, quota=3))
+
+    def test_batch_replace_with_more_members_over_quota(self):
+        self.assertEqual((2, 2), self._batch_with_quota(
+            [90, 91, 92], status=403, quota=2))
+
+    def test_batch_replace_with_fewer_members_quota(self):
+        self.assertEqual((3, 1), self._batch_with_quota(
+            [90], status=202, quota=2))
+
+    def test_batch_update_and_delete_members_quota(self):
+        self.assertEqual((2, 1), self._batch_with_quota(
+            [80], status=202, quota=2))
+
+    def test_batch_additive_only_members_quota(self):
+        self.assertEqual((3, 3), self._batch_with_quota(
+            [90], status=202, quota=3, additive_only=True))
+
     def test_update_with_attached_listener(self):
         old_name = "name1"
         new_name = "name2"
