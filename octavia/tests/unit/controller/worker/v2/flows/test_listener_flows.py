@@ -70,9 +70,10 @@ class TestListenerFlows(base.TestCase):
                       listener_flow.provides)
         self.assertIn(constants.AMPHORAE, listener_flow.provides)
         self.assertIn(constants.AMPHORA_FIREWALL_RULES, listener_flow.provides)
+        self.assertIn(constants.LISTENER_CHILD_COUNT, listener_flow.provides)
 
         self.assertEqual(3, len(listener_flow.requires))
-        self.assertEqual(4, len(listener_flow.provides))
+        self.assertEqual(5, len(listener_flow.provides))
 
     def test_get_delete_listener_internal_flow(self, mock_get_net_driver):
         flavor_dict = {
@@ -91,9 +92,10 @@ class TestListenerFlows(base.TestCase):
                       listener_flow.provides)
         self.assertIn(constants.AMPHORAE, listener_flow.provides)
         self.assertIn(constants.AMPHORA_FIREWALL_RULES, listener_flow.provides)
+        self.assertIn(constants.LISTENER_CHILD_COUNT, listener_flow.provides)
 
         self.assertEqual(2, len(listener_flow.requires))
-        self.assertEqual(4, len(listener_flow.provides))
+        self.assertEqual(5, len(listener_flow.provides))
 
     def test_get_update_listener_flow(self, mock_get_net_driver):
         flavor_dict = {

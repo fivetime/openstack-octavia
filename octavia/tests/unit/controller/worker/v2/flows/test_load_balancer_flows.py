@@ -186,7 +186,7 @@ class TestLoadBalancerFlows(base.TestCase):
         self.assertIn(constants.PROJECT_ID, lb_flow.requires)
         self.assertIn(constants.SERVER_GROUP_ID, lb_flow.requires)
 
-        self.assertEqual(1, len(lb_flow.provides))
+        self.assertEqual(2, len(lb_flow.provides))
         self.assertEqual(4, len(lb_flow.requires))
 
     @mock.patch('octavia.common.rpc.NOTIFIER',
