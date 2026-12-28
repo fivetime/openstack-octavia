@@ -88,6 +88,9 @@ class ListenerFlows:
             requires=constants.LISTENER))
         delete_listener_flow.add(network_tasks.UpdateVIPForDelete(
             requires=constants.LOADBALANCER_ID))
+        delete_listener_flow.add(database_tasks.CountListenerChildrenForQuota(
+            requires=constants.LISTENER,
+            provides=constants.LISTENER_CHILD_COUNT))
         delete_listener_flow.add(database_tasks.DeleteListenerInDB(
             requires=constants.LISTENER))
 
@@ -96,7 +99,7 @@ class ListenerFlows:
                 flavor_dict))
 
         delete_listener_flow.add(database_tasks.DecrementListenerQuota(
-            requires=constants.PROJECT_ID))
+            requires=(constants.PROJECT_ID, constants.LISTENER_CHILD_COUNT)))
         delete_listener_flow.add(database_tasks.MarkLBActiveInDBByListener(
             requires=constants.LISTENER))
 
@@ -113,6 +116,11 @@ class ListenerFlows:
         delete_listener_flow = linear_flow.Flow(
             constants.DELETE_LISTENER_FLOW + '-' + listener_id)
         # Should cascade delete all L7 policies
+        delete_listener_flow.add(database_tasks.CountListenerChildrenForQuota(
+            name='count_listener_children_for_quota_' + listener_id,
+            requires=constants.LISTENER,
+            provides=constants.LISTENER_CHILD_COUNT,
+            inject={constants.LISTENER: listener}))
         delete_listener_flow.add(database_tasks.DeleteListenerInDB(
             name='delete_listener_in_db_' + listener_id,
             requires=constants.LISTENER,
@@ -128,7 +136,7 @@ class ListenerFlows:
 
         delete_listener_flow.add(database_tasks.DecrementListenerQuota(
             name='decrement_listener_quota_' + listener_id,
-            requires=constants.PROJECT_ID))
+            requires=(constants.PROJECT_ID, constants.LISTENER_CHILD_COUNT)))
 
         return delete_listener_flow
 

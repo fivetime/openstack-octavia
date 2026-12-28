@@ -30,6 +30,8 @@ class TestDatabaseTasksQuota(base.TestCase):
 
         self._tf_failure_mock = mock.Mock(spec=failure.Failure)
         self.zero_pool_child_count = {'HM': 0, 'member': 0}
+        self.zero_listener_child_count = {constants.L7POLICY: 0,
+                                          constants.L7RULE: 0}
 
         super().setUp()
 
@@ -66,6 +68,8 @@ class TestDatabaseTasksQuota(base.TestCase):
 
             if data_model == data_models.Pool:
                 task.execute(test_object, self.zero_pool_child_count)
+            elif data_model == data_models.Listener:
+                task.execute(test_object, self.zero_listener_child_count)
             elif data_model == data_models.L7Policy:
                 task.execute(l7policy_dict)
             else:
@@ -90,6 +94,11 @@ class TestDatabaseTasksQuota(base.TestCase):
                                   task.execute,
                                   test_object,
                                   self.zero_pool_child_count)
+            elif data_model == data_models.Listener:
+                self.assertRaises(exceptions.OctaviaException,
+                                  task.execute,
+                                  test_object,
+                                  self.zero_listener_child_count)
             elif data_model == data_models.L7Policy:
                 self.assertRaises(exceptions.OctaviaException,
                                   task.execute,
@@ -111,6 +120,10 @@ class TestDatabaseTasksQuota(base.TestCase):
             task.revert(test_object,
                         self.zero_pool_child_count,
                         self._tf_failure_mock)
+        elif data_model == data_models.Listener:
+            task.revert(test_object,
+                        self.zero_listener_child_count,
+                        self._tf_failure_mock)
         elif data_model == data_models.L7Policy:
             task.revert(l7policy_dict, self._tf_failure_mock)
         else:
@@ -128,6 +141,9 @@ class TestDatabaseTasksQuota(base.TestCase):
 
             if data_model == data_models.Pool:
                 task.revert(test_object, self.zero_pool_child_count, None)
+            elif data_model == data_models.Listener:
+                task.revert(test_object, self.zero_listener_child_count,
+                            None)
             elif data_model == data_models.L7Policy:
                 task.revert(l7policy_dict, None)
             else:
@@ -151,6 +167,9 @@ class TestDatabaseTasksQuota(base.TestCase):
 
             if data_model == data_models.Pool:
                 task.revert(test_object, self.zero_pool_child_count, None)
+            elif data_model == data_models.Listener:
+                task.revert(test_object, self.zero_listener_child_count,
+                            None)
             elif data_model == data_models.L7Policy:
                 task.revert(l7policy_dict, None)
             else:
@@ -166,6 +185,9 @@ class TestDatabaseTasksQuota(base.TestCase):
 
             if data_model == data_models.Pool:
                 task.revert(test_object, self.zero_pool_child_count, None)
+            elif data_model == data_models.Listener:
+                task.revert(test_object, self.zero_listener_child_count,
+                            None)
             elif data_model == data_models.L7Policy:
                 task.revert(l7policy_dict, None)
             else:

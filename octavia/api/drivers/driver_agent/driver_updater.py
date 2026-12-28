@@ -192,9 +192,18 @@ class DriverUpdater:
                          {'name': object_name, 'id': record_id})
                 lock_session.rollback()
                 return
-            self.repos.decrement_quota(lock_session,
-                                       repo.model_class.__data_model__,
+            data_model = repo.model_class.__data_model__
+            self.repos.decrement_quota(lock_session, data_model,
                                        db_object.project_id)
+            # Children the provider did not report are deleted by the
+            # database, nothing else subtracts them.
+            children = self.repos.get_cascade_children_count(
+                lock_session, data_model, record_id)
+            for child_model, count in children.items():
+                if count:
+                    self.repos.decrement_quota(
+                        lock_session, child_model, db_object.project_id,
+                        quantity=count)
             lock_session.commit()
         except Exception:
             with excutils.save_and_reraise_exception():

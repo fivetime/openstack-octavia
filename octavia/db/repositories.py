@@ -737,8 +737,8 @@ class Repositories:
             if _class == data_models.Member:
                 if (quotas.in_use_member is not None and
                         quotas.in_use_member > 0):
-                    quotas.in_use_member = (
-                        quotas.in_use_member - quantity)
+                    quotas.in_use_member = max(
+                        quotas.in_use_member - quantity, 0)
                 else:
                     if not CONF.api_settings.auth_strategy == consts.NOAUTH:
                         LOG.warning('Quota decrement on %(clss)s called on '
@@ -748,8 +748,8 @@ class Repositories:
             if _class == data_models.L7Policy:
                 if (quotas.in_use_l7policy is not None and
                         quotas.in_use_l7policy > 0):
-                    quotas.in_use_l7policy = (
-                        quotas.in_use_l7policy - quantity)
+                    quotas.in_use_l7policy = max(
+                        quotas.in_use_l7policy - quantity, 0)
                 else:
                     if not CONF.api_settings.auth_strategy == consts.NOAUTH:
                         LOG.warning('Quota decrement on %(clss)s called on '
@@ -759,8 +759,8 @@ class Repositories:
             if _class == data_models.L7Rule:
                 if (quotas.in_use_l7rule is not None and
                         quotas.in_use_l7rule > 0):
-                    quotas.in_use_l7rule = (
-                        quotas.in_use_l7rule - quantity)
+                    quotas.in_use_l7rule = max(
+                        quotas.in_use_l7rule - quantity, 0)
                 else:
                     if not CONF.api_settings.auth_strategy == consts.NOAUTH:
                         LOG.warning('Quota decrement on %(clss)s called on '
@@ -771,6 +771,38 @@ class Repositories:
             LOG.warning('Quota project lock timed out for project: %(proj)s',
                         {'proj': project_id})
             raise exceptions.ProjectBusyException() from e
+
+    def get_cascade_children_count(self, session, _class, object_id):
+        """Counts the rows the database deletes along with an object
+
+        :param session: Context database session
+        :param _class: Data model object about to be deleted
+        :param object_id: ID of that object
+        :returns: The counts by data model object, for the ones with a quota
+        """
+        def count(model, *criteria):
+            return session.query(model).filter(
+                model.provisioning_status != consts.DELETED,
+                *criteria).count()
+
+        if _class == data_models.Pool:
+            return {
+                data_models.HealthMonitor: count(
+                    models.HealthMonitor,
+                    models.HealthMonitor.pool_id == object_id),
+                data_models.Member: count(
+                    models.Member, models.Member.pool_id == object_id)}
+        if _class == data_models.Listener:
+            return {
+                data_models.L7Policy: count(
+                    models.L7Policy, models.L7Policy.listener_id == object_id),
+                data_models.L7Rule: count(
+                    models.L7Rule, models.L7Rule.l7policy.has(
+                        models.L7Policy.listener_id == object_id))}
+        if _class == data_models.L7Policy:
+            return {data_models.L7Rule: count(
+                models.L7Rule, models.L7Rule.l7policy_id == object_id)}
+        return {}
 
     def get_amphora_stats(self, session, amp_id):
         """Gets the statistics for all listeners on an amphora.

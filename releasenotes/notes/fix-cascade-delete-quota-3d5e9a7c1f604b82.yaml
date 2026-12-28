@@ -1,0 +1,10 @@
+---
+fixes:
+  - |
+    Fixed quota in use that stayed too high after a delete, until the project
+    was refused new objects it had the quota for. Health monitors and members
+    the database deletes with their pool, and L7 policies and rules it deletes
+    with their listener or policy, now leave the quota as well when a provider
+    driver reports only the parent, when an amphora load balancer or listener
+    is deleted with its L7 policies, and when an amphora L7 policy is deleted
+    with its rules. Counts that are already too high are not corrected.

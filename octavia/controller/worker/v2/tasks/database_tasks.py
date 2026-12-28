@@ -2607,10 +2607,15 @@ class DecrementListenerQuota(BaseDatabaseTask):
     Since sqlalchemy will likely retry by itself always revert if it fails
     """
 
-    def execute(self, project_id):
+    _CHILDREN = ((data_models.L7Policy, constants.L7POLICY),
+                 (data_models.L7Rule, constants.L7RULE))
+
+    def execute(self, project_id, listener_child_count):
         """Decrements the listener quota.
 
         :param project_id: The project_id to decrement the quota on.
+        :param listener_child_count: Numbers of L7 policies and rules that
+                                     were deleted with the listener.
         :returns: None
         """
 
@@ -2622,6 +2627,11 @@ class DecrementListenerQuota(BaseDatabaseTask):
             self.repos.decrement_quota(lock_session,
                                        data_models.Listener,
                                        project_id)
+            for data_model, key in self._CHILDREN:
+                if listener_child_count[key]:
+                    self.repos.decrement_quota(
+                        lock_session, data_model, project_id,
+                        quantity=listener_child_count[key])
             lock_session.commit()
         except Exception:
             with excutils.save_and_reraise_exception():
@@ -2630,10 +2640,13 @@ class DecrementListenerQuota(BaseDatabaseTask):
                           {'proj': project_id})
                 lock_session.rollback()
 
-    def revert(self, project_id, result, *args, **kwargs):
+    def revert(self, project_id, listener_child_count, result, *args,
+               **kwargs):
         """Re-apply the quota
 
         :param project_id: The project_id to decrement the quota on.
+        :param listener_child_count: Numbers of L7 policies and rules that
+                                     were deleted with the listener.
         :returns: None
         """
         LOG.warning('Reverting decrement quota for listener on project '
@@ -2652,9 +2665,41 @@ class DecrementListenerQuota(BaseDatabaseTask):
                     session.commit()
                 except Exception:
                     session.rollback()
+                for data_model, key in self._CHILDREN:
+                    if not listener_child_count[key]:
+                        continue
+                    session = db_apis.get_session()
+                    try:
+                        self.repos.check_quota_met(
+                            session, data_model, project_id,
+                            count=listener_child_count[key])
+                        session.commit()
+                    except Exception:
+                        session.rollback()
             except Exception:
                 # Don't fail the revert flow
                 pass
+
+
+class CountListenerChildrenForQuota(BaseDatabaseTask):
+    """Counts the listener child resources for quota management.
+
+    The database deletes them with the listener, so they have to be counted
+    before.
+    """
+
+    def execute(self, listener):
+        """Count the L7 policies and rules of a listener
+
+        :param listener: The listener about to be deleted
+        :returns: The number of L7 policies and of L7 rules
+        """
+        with db_apis.session().begin() as session:
+            children = self.repos.get_cascade_children_count(
+                session, data_models.Listener,
+                listener[constants.LISTENER_ID])
+        return {constants.L7POLICY: children[data_models.L7Policy],
+                constants.L7RULE: children[data_models.L7Rule]}
 
 
 class DecrementLoadBalancerQuota(BaseDatabaseTask):

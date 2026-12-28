@@ -58,9 +58,10 @@ class L7PolicyFlows:
             requires=constants.L7POLICY))
         delete_l7policy_flow.add(amphora_driver_tasks.ListenersUpdate(
             requires=constants.LOADBALANCER_ID))
-        delete_l7policy_flow.add(database_tasks.DeleteL7PolicyInDB(
-            requires=constants.L7POLICY))
+        # Before the delete, it counts the rules the policy still has
         delete_l7policy_flow.add(database_tasks.DecrementL7policyQuota(
+            requires=constants.L7POLICY))
+        delete_l7policy_flow.add(database_tasks.DeleteL7PolicyInDB(
             requires=constants.L7POLICY))
         delete_l7policy_flow.add(database_tasks.MarkLBAndListenersActiveInDB(
             requires=(constants.LOADBALANCER_ID, constants.LISTENERS)))
