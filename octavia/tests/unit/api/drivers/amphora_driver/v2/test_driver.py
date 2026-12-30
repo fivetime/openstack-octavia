@@ -743,6 +743,24 @@ class TestAmphoraDriver(base.TestRpc):
                           provider_l7policy)
 
     @mock.patch('oslo_messaging.RPCClient.cast')
+    def test_request_headers_unsupported(self, mock_cast):
+        l7policy = driver_dm.L7Policy(
+            l7policy_id=self.sample_data.l7policy1_id,
+            request_headers=[{'operation': 'REMOVE', 'name': 'Cookie'}])
+        listener = driver_dm.Listener(protocol=consts.PROTOCOL_HTTP,
+                                      l7policies=[l7policy])
+        for method, args in (
+                (self.amp_driver.l7policy_create, [l7policy]),
+                (self.amp_driver.l7policy_update, [l7policy, l7policy]),
+                (self.amp_driver.listener_create, [listener]),
+                (self.amp_driver.loadbalancer_create,
+                 [driver_dm.LoadBalancer(listeners=[listener])])):
+            with self.subTest(method=method.__name__):
+                self.assertRaises(exceptions.UnsupportedOptionError,
+                                  method, *args)
+        mock_cast.assert_not_called()
+
+    @mock.patch('oslo_messaging.RPCClient.cast')
     def test_l7policy_delete(self, mock_cast):
         provider_l7policy = driver_dm.L7Policy(
             l7policy_id=self.sample_data.l7policy1_id)

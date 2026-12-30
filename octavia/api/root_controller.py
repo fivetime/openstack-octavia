@@ -161,6 +161,9 @@ class RootController:
         self._add_a_version(versions, 'v2.31', 'v2', 'SUPPORTED',
                             '2026-08-18T00:00:00Z', host_url)
         # Configurable L7 REJECT response code
-        self._add_a_version(versions, 'v2.32', 'v2', 'CURRENT',
+        self._add_a_version(versions, 'v2.32', 'v2', 'SUPPORTED',
                             '2026-10-28T00:00:00Z', host_url)
+        # L7 policy request headers
+        self._add_a_version(versions, 'v2.33', 'v2', 'CURRENT',
+                            '2026-12-31T00:00:00Z', host_url)
         return {'versions': versions}

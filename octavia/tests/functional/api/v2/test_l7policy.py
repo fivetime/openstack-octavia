@@ -718,6 +718,70 @@ class TestL7Policy(base.BaseAPITest):
                 self.assertIn(policy, policies)
                 self.set_lb_status(self.lb_id)
 
+    REQUEST_HEADERS = [
+        {'operation': 'SET', 'name': 'X-Env', 'value': 'a "b" %[src] \\ #1'},
+        {'operation': 'ADD', 'name': 'Via', 'value': '1.1 lb'},
+        {'operation': 'REMOVE', 'name': 'X-Debug'}]
+
+    @mock.patch('octavia.api.drivers.noop_driver.driver.'
+                'NoopProviderDriver.l7policy_create')
+    def test_create_request_headers(self, mock_create):
+        policy = self.create_l7policy(
+            self.listener_id, constants.L7POLICY_ACTION_REDIRECT_TO_POOL,
+            redirect_pool_id=self.pool_id,
+            request_headers=self.REQUEST_HEADERS).get(self.root_tag)
+        self.assertEqual(self.REQUEST_HEADERS, policy['request_headers'])
+        self.assertEqual(self.REQUEST_HEADERS,
+                         mock_create.call_args.args[0].request_headers)
+        path = self.L7POLICY_PATH.format(l7policy_id=policy['id'])
+        self.assertEqual(policy, self.get(path).json[self.root_tag])
+        self.assertIn(policy, self.get(self.L7POLICIES_PATH).json[
+            self.root_tag_list])
+
+    def test_bad_create_request_headers(self):
+        for headers in ([{'operation': 'SET', 'name': 'A'}], 'text',
+                        ['text'], [{'operation': 'SET', 'name': 'Host',
+                                    'value': 'x'}]):
+            with self.subTest(headers=headers):
+                self.create_l7policy(
+                    self.listener_id,
+                    constants.L7POLICY_ACTION_REDIRECT_TO_POOL,
+                    redirect_pool_id=self.pool_id,
+                    request_headers=headers, status=400)
+        response = self.create_l7policy(
+            self.listener_id, constants.L7POLICY_ACTION_REJECT,
+            request_headers=self.REQUEST_HEADERS, status=400)
+        self.assertIn('request_headers requires the REDIRECT_TO_POOL action',
+                      response['faultstring'])
+        self.assertEqual([], self.get(self.L7POLICIES_PATH).json[
+            self.root_tag_list])
+
+    def test_update_request_headers(self):
+        policy = self.create_l7policy(
+            self.listener_id, constants.L7POLICY_ACTION_REDIRECT_TO_POOL,
+            redirect_pool_id=self.pool_id,
+            request_headers=self.REQUEST_HEADERS).get(self.root_tag)
+        path = self.L7POLICY_PATH.format(l7policy_id=policy['id'])
+        new = [{'operation': 'REMOVE', 'name': 'Cookie'}]
+        for update, expected in (({'name': 'renamed'}, self.REQUEST_HEADERS),
+                                 ({'request_headers': new}, new),
+                                 ({'redirect_pool_id': self.pool_id}, new),
+                                 ({'request_headers': []}, None),
+                                 ({'request_headers': new}, new),
+                                 ({'request_headers': None}, None),
+                                 ({'request_headers': new}, new),
+                                 ({'action': 'REJECT'}, None)):
+            with self.subTest(update=update):
+                self.set_lb_status(self.lb_id)
+                with mock.patch('octavia.api.drivers.noop_driver.driver.'
+                                'NoopProviderDriver.l7policy_update') as sent:
+                    self.put(path, self._build_body(update))
+                result = self.get(path).json[self.root_tag]
+                self.assertEqual(expected, result['request_headers'])
+                if 'name' not in update and 'redirect_pool_id' not in update:
+                    self.assertEqual(expected,
+                                     sent.call_args.args[1].request_headers)
+
     def test_bad_create_reject_http_code(self):
         for code in (399, 600, '', 'invalid'):
             with self.subTest(code=code):

@@ -3575,6 +3575,7 @@ class TestLoadBalancerGraph(base.BaseAPITest):
             'description': '',
             'redirect_http_code': None,
             'reject_http_code': None,
+            'request_headers': None,
             'redirect_url': None,
             'redirect_prefix': None,
             'rules': [],
@@ -4090,6 +4091,27 @@ class TestLoadBalancerGraph(base.BaseAPITest):
         result = response.json[self.root_tag]['listeners'][0]['l7policies'][0]
         self.assertEqual(constants.L7POLICY_ACTION_REJECT, result['action'])
         self.assertEqual(404, result['reject_http_code'])
+
+    def test_with_l7policy_request_headers(self):
+        headers = [{'operation': 'SET', 'name': 'X-Env', 'value': 'blue'}]
+        policy = {'action': constants.L7POLICY_ACTION_REDIRECT_TO_POOL,
+                  'redirect_pool': {
+                      'name': 'pool1',
+                      'protocol': constants.PROTOCOL_HTTP,
+                      'lb_algorithm': constants.LB_ALGORITHM_ROUND_ROBIN},
+                  'request_headers': headers}
+        listener, _ = self._get_listener_bodies(create_l7policies=[policy])
+        loadbalancer, _ = self._get_lb_bodies(
+            create_listeners=[listener], expected_listeners=[])
+        with mock.patch('octavia.api.drivers.noop_driver.driver.'
+                        'NoopProviderDriver.loadbalancer_create') as create:
+            response = self.post(self.LBS_PATH,
+                                 self._build_body(loadbalancer))
+        result = response.json[self.root_tag]['listeners'][0]['l7policies'][0]
+        self.assertEqual(headers, result['request_headers'])
+        provider_lb = create.call_args.args[0]
+        self.assertEqual(
+            headers, provider_lb.listeners[0].l7policies[0].request_headers)
 
     def test_with_l7policy_reject_http_code_requires_reject(self):
         policy = {'action': constants.L7POLICY_ACTION_REDIRECT_TO_URL,

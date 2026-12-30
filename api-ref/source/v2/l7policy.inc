@@ -61,6 +61,7 @@ Response Parameters
    - redirect_prefix: l7policy-redirect-prefix
    - redirect_url: l7policy-redirect-url
    - reject_http_code: l7policy-reject-http-code
+   - request_headers: l7policy-request-headers
    - rules: l7policy-rule-ids
    - tags: tags
    - updated_at: updated_at
@@ -163,6 +164,7 @@ Request
    - redirect_prefix: l7policy-redirect-prefix-optional
    - redirect_url: l7policy-redirect-url-optional
    - reject_http_code: l7policy-reject-http-code-optional
+   - request_headers: l7policy-request-headers-optional
    - tags: tags-optional
 
 Request Example
@@ -198,6 +200,7 @@ Response Parameters
    - redirect_prefix: l7policy-redirect-prefix
    - redirect_url: l7policy-redirect-url
    - reject_http_code: l7policy-reject-http-code
+   - request_headers: l7policy-request-headers
    - rules: l7policy-rule-ids
    - tags: tags
    - updated_at: updated_at
@@ -267,6 +270,7 @@ Response Parameters
    - redirect_prefix: l7policy-redirect-prefix
    - redirect_url: l7policy-redirect-url
    - reject_http_code: l7policy-reject-http-code
+   - request_headers: l7policy-request-headers
    - rules: l7policy-rule-ids
    - tags: tags
    - updated_at: updated_at
@@ -327,6 +331,7 @@ Request
    - redirect_prefix: l7policy-redirect-prefix-optional
    - redirect_url: l7policy-redirect-url-optional
    - reject_http_code: l7policy-reject-http-code-optional
+   - request_headers: l7policy-request-headers-optional
    - tags: tags-optional
 
 Request Example
@@ -362,6 +367,7 @@ Response Parameters
    - redirect_prefix: l7policy-redirect-prefix
    - redirect_url: l7policy-redirect-url
    - reject_http_code: l7policy-reject-http-code
+   - request_headers: l7policy-request-headers
    - rules: l7policy-rule-ids
    - tags: tags
    - updated_at: updated_at

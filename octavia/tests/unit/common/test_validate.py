@@ -152,6 +152,60 @@ class TestValidations(base.TestCase):
                 update.copy(), current_action=constants.L7POLICY_ACTION_REJECT)
             self.assertEqual(update, result)
 
+    def test_l7policy_request_headers(self):
+        headers = [{'operation': 'SET', 'name': 'X-Env', 'value': '%[src] "'},
+                   {'operation': 'REMOVE', 'name': 'X-Debug', 'value': None}]
+        self.assertEqual(
+            [headers[0], {'operation': 'REMOVE', 'name': 'X-Debug'}],
+            validate.l7policy_request_headers(headers))
+        for empty in (None, []):
+            self.assertIsNone(validate.l7policy_request_headers(empty))
+
+    def test_l7policy_request_headers_invalid(self):
+        good = {'operation': 'SET', 'name': 'X-Env', 'value': 'blue'}
+        for change in ({'operation': None}, {'operation': 'set'},
+                       {'name': None}, {'name': ''}, {'name': 'X Env'},
+                       {'name': 'X-Env\n'}, {'name': 'X:'}, {'name': 'X-\xe9'},
+                       {'name': 'host'}, {'name': 'TRANSFER-ENCODING'},
+                       {'name': 'x-forwarded-for'},
+                       {'name': 'X-SSL-Client-CN'},
+                       {'value': None}, {'value': ''}, {'value': ' '},
+                       {'value': 'a '}, {'value': 'a\n'},
+                       {'value': 'a\r\nX-Admin: 1'}, {'value': 'a\x00'},
+                       {'value': '\xe9'}, {'operation': 'REMOVE'},
+                       {'other': 'x'}, {'value': 'a' * 4092}):
+            with self.subTest(change=change):
+                self.assertRaises(
+                    exceptions.InvalidL7PolicyArgs,
+                    validate.l7policy_request_headers, [{**good, **change}])
+        self.assertEqual(48, len(
+            validate.l7policy_request_headers([good] * 48)))
+        self.assertRaises(
+            exceptions.InvalidL7PolicyArgs,
+            validate.l7policy_request_headers, [good] * 49)
+
+    def test_sanitize_l7policy_request_headers(self):
+        headers = [{'operation': 'REMOVE', 'name': 'Cookie'}]
+        for current in (constants.L7POLICY_ACTION_REJECT, None):
+            self.assertRaises(
+                exceptions.InvalidL7PolicyArgs,
+                validate.sanitize_l7policy_api_args,
+                {'request_headers': headers}, current_action=current)
+        self.assertEqual(
+            {'request_headers': headers},
+            validate.sanitize_l7policy_api_args(
+                {'request_headers': headers},
+                current_action=constants.L7POLICY_ACTION_REDIRECT_TO_POOL))
+        for redirect in ({'redirect_url': 'https://example.com/'},
+                         {'redirect_prefix': 'https://example.com'},
+                         {'action': constants.L7POLICY_ACTION_REDIRECT_SCHEME},
+                         {'action': constants.L7POLICY_ACTION_REJECT}):
+            result = validate.sanitize_l7policy_api_args(redirect)
+            self.assertIsNone(result['request_headers'])
+        result = validate.sanitize_l7policy_api_args(
+            {'redirect_pool_id': 'test-pool'})
+        self.assertNotIn('request_headers', result)
+
     def test_sanitize_l7policy_reject_http_code_requires_reject(self):
         self.assertRaises(
             exceptions.InvalidL7PolicyArgs,
