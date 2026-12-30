@@ -172,6 +172,11 @@ class L7PolicyController(base.BaseController):
                 l7policy.to_dict(render_unsets=True),
                 load_balancer_id, listener_id)
             l7rule_dicts = l7policy_dict.pop('l7rules', []) or []
+            if l7rule_dicts and self.repositories.check_quota_met(
+                    lock_session, data_models.L7Rule, l7policy.project_id,
+                    count=len(l7rule_dicts)):
+                raise exceptions.QuotaException(
+                    resource=data_models.L7Rule._name())
 
             self._test_lb_and_listener_statuses(
                 lock_session, lb_id=load_balancer_id,

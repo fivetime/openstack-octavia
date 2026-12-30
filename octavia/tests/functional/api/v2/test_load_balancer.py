@@ -4474,17 +4474,34 @@ class TestLoadBalancerGraph(base.BaseAPITest):
         self.start_quota_mock(data_models.HealthMonitor)
         self.post(self.LBS_PATH, body, status=403)
 
-    @mock.patch('octavia.common.tls_utils.cert_parser.load_certificates_data')
-    def test_create_over_quota_sanity_check(self, mock_cert_data):
-        cert1 = data_models.TLSContainer(certificate='cert 1')
-        cert2 = data_models.TLSContainer(certificate='cert 2')
-        cert3 = data_models.TLSContainer(certificate='cert 3')
-        mock_cert_data.return_value = {'tls_cert': cert1,
-                                       'sni_certs': [cert2, cert3]}
-        # This one should create, as we don't check quotas on L7Policies
+    def test_create_over_quota_l7policies(self):
         body, _ = self._test_with_one_of_everything_helper()
         self.start_quota_mock(data_models.L7Policy)
-        self.post(self.LBS_PATH, body)
+        self.post(self.LBS_PATH, body, status=403)
+
+    def test_create_over_quota_l7rules(self):
+        body, _ = self._test_with_one_of_everything_helper()
+        self.start_quota_mock(data_models.L7Rule)
+        self.post(self.LBS_PATH, body, status=403)
+
+    @mock.patch('octavia.common.tls_utils.cert_parser.load_certificates_data')
+    def test_create_takes_quota_for_each_l7policy_and_l7rule(
+            self, mock_cert_data):
+        mock_cert_data.return_value = {
+            'tls_cert': data_models.TLSContainer(certificate='cert 1'),
+            'sni_certs': []}
+        body, _ = self._test_with_one_of_everything_helper()
+        listener = body['loadbalancer']['listeners'][0]
+        listener['l7policies'] = [copy.deepcopy(l7policy) for l7policy in
+                                  listener['l7policies'] * 3]
+        listener['l7policies'][0]['rules'] *= 2
+        with mock.patch('octavia.db.repositories.Repositories.'
+                        'check_quota_met', return_value=False) as check:
+            self.post(self.LBS_PATH, body)
+        counts = {call[0][1]: call[1].get('count', 1)
+                  for call in check.call_args_list}
+        self.assertEqual((3, 4), (counts.get(data_models.L7Policy),
+                                  counts.get(data_models.L7Rule)))
 
     def _getStatus(self, lb_id):
         res = self.get(self.LB_PATH.format(lb_id=lb_id + "/status"))
