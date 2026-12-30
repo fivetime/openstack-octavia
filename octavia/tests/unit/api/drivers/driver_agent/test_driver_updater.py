@@ -379,11 +379,15 @@ class TestDriverUpdater(base.TestCase):
             id='m1', project_id='p1', pool_id='pool1',
             ip_address='10.0.0.5', protocol_port=80, weight=1,
             enabled=True, provisioning_status=prev_status,
-            operating_status=lib_consts.OFFLINE,
-            pool=data_models.Pool(id='pool1', load_balancer_id='lb1'))
-        mock_repo = mock.MagicMock()
-        mock_repo.get.return_value = member
-        return mock_repo
+            operating_status=lib_consts.OFFLINE)
+        self.mock_read = self.mock_session.query.return_value.options
+        self.mock_read.return_value.filter_by.return_value.first = (
+            mock.Mock(return_value=member))
+        parent = mock.patch.object(driver_updater, '_parent_lb_id',
+                                   return_value='lb1')
+        parent.start()
+        self.addCleanup(parent.stop)
+        return mock.MagicMock()
 
     def _sent(self):
         self.publish.assert_called_once()
@@ -411,7 +415,7 @@ class TestDriverUpdater(base.TestCase):
             self, mock_decrement_quota):
         mock_repo = self._member(lib_consts.PENDING_DELETE)
         mock_repo.delete.side_effect = lambda *a, **k: (
-            mock_repo.get.assert_called_once())
+            self.mock_read.assert_called_once())
         self.driver_updater._process_status_update(
             mock_repo, lib_consts.MEMBERS,
             {'id': 'm1', lib_consts.PROVISIONING_STATUS: lib_consts.DELETED},
@@ -437,7 +441,7 @@ class TestDriverUpdater(base.TestCase):
             mock_repo, lib_consts.MEMBERS,
             {'id': 'm1', lib_consts.PROVISIONING_STATUS: lib_consts.ACTIVE})
         self.publish.assert_not_called()
-        mock_repo.get.assert_not_called()
+        self.mock_read.assert_not_called()
 
     def test_a_failed_send_does_not_fail_the_update(self):
         mock_repo = self._member(lib_consts.PENDING_CREATE)
@@ -601,9 +605,7 @@ class TestDriverUpdater(base.TestCase):
         self.assertEqual(ref_update_listener_stats_error, result)
 
     def test_process_status_update_lb_deleted_is_terminal(self):
-        deleted_lb = mock.MagicMock()
-        deleted_lb.provisioning_status = lib_consts.DELETED
-        self.mock_lb_repo.get.return_value = deleted_lb
+        self.mock_row.return_value.scalar.return_value = lib_consts.DELETED
 
         # A late ACTIVE must not resurrect a DELETED load balancer
         self.driver_updater._process_status_update(
@@ -620,9 +622,8 @@ class TestDriverUpdater(base.TestCase):
         self.mock_lb_repo.update.assert_not_called()
 
         # A load balancer that is not deleted is still updated
-        active_lb = mock.MagicMock()
-        active_lb.provisioning_status = lib_consts.PENDING_UPDATE
-        self.mock_lb_repo.get.return_value = active_lb
+        self.mock_row.return_value.scalar.return_value = (
+            lib_consts.PENDING_UPDATE)
         self.driver_updater._process_status_update(
             self.mock_lb_repo, lib_consts.LOADBALANCERS,
             {"id": self.lb_id,
