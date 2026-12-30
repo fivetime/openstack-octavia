@@ -1,0 +1,11 @@
+---
+features:
+  - |
+    Added ``request_headers`` to L7 policies with the ``REDIRECT_TO_POOL``
+    action. It lists headers to set, add or remove on the requests that the
+    policy forwards. The amphora provider does not support it and rejects such
+    policies.
+upgrade:
+  - |
+    Adds the column ``request_headers`` to the ``l7policy`` table. Run the
+    database migration before starting the new API.

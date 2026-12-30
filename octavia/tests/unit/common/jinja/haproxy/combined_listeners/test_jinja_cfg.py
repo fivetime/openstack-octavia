@@ -22,6 +22,7 @@ from oslo_config import cfg
 from oslo_config import fixture as oslo_fixture
 
 from octavia.common import constants
+from octavia.common import exceptions
 from octavia.common.jinja.haproxy.combined_listeners import jinja_cfg
 from octavia.tests.unit import base
 from octavia.tests.unit.common.sample_configs import sample_configs_combined
@@ -1955,6 +1956,82 @@ class TestHaproxyCfg(base.TestCase):
         ret = self.jinja_cfg._transform_l7policy(in_l7policy, {}, False)
         self.assertEqual('http://www.example.com', ret['redirect_url'])
 
+    def _build_l7policy_config(self, policy, haproxy_versions):
+        listener = sample_configs_combined.sample_listener_tuple()._replace(
+            l7policies=[policy])
+        return self.jinja_cfg.build_config(
+            sample_configs_combined.sample_amphora_tuple(), [listener],
+            tls_certs=None, haproxy_versions=haproxy_versions,
+            amp_details=None)
+
+    def test_render_l7policy_reject_http_code(self):
+        for version in (('2', '2', '0'), ('3', '0', '0')):
+            for code in (400, 404, 499, 500, 599):
+                with self.subTest(version=version, code=code):
+                    policy = sample_configs_combined.sample_l7policy_tuple(
+                        'reject_policy', sample_policy=3,
+                        reject_http_code=code)
+                    rendered = self._build_l7policy_config(policy, version)
+                    self.assertIn(
+                        f'http-request deny status {code} if '
+                        'sample_l7rule_id_4 sample_l7rule_id_5\n', rendered)
+
+    def test_render_l7policy_default_reject_http_code(self):
+        for version in (('1', '5', '18'), ('2', '1', '0'), ('2', '2', '0')):
+            for code in (None, 403):
+                with self.subTest(version=version, code=code):
+                    policy = sample_configs_combined.sample_l7policy_tuple(
+                        'reject_policy', sample_policy=3,
+                        reject_http_code=code)
+                    rendered = self._build_l7policy_config(policy, version)
+                    self.assertIn('http-request deny if sample_l7rule_id_4 '
+                                  'sample_l7rule_id_5\n', rendered)
+                    self.assertNotIn('http-request deny status', rendered)
+
+    def test_render_l7policy_reject_http_code_requires_haproxy_2_2(self):
+        policy = sample_configs_combined.sample_l7policy_tuple(
+            'reject_policy', sample_policy=3, reject_http_code=404)
+        for version in (('1', '8', '0'), ('2', '1', '0')):
+            with self.subTest(version=version):
+                self.assertRaisesRegex(
+                    exceptions.UnsupportedHAProxyVersion,
+                    'HAProxy 2.2 or later is required',
+                    self._build_l7policy_config, policy, version)
+
+    def test_render_inactive_l7policy_reject_http_code(self):
+        policies = [sample_configs_combined.sample_l7policy_tuple(
+            'reject_policy', sample_policy=sample, reject_http_code=404)
+            for sample in (4, 5, 6)]
+        policies.append(sample_configs_combined.sample_l7policy_tuple(
+            'reject_policy', sample_policy=3, reject_http_code=404,
+            provisioning_status=constants.PENDING_DELETE))
+        active = sample_configs_combined.sample_l7policy_tuple(
+            'reject_policy', sample_policy=3, reject_http_code=404)
+        policies.append(active._replace(l7rules=[rule._replace(
+            provisioning_status=constants.PENDING_DELETE)
+            for rule in active.l7rules]))
+        for policy in policies:
+            with self.subTest(policy=policy):
+                rendered = self._build_l7policy_config(policy, ('2', '1', '0'))
+                self.assertNotIn('http-request deny', rendered)
+
+    def test_render_reject_http_code_with_disabled_parent(self):
+        policy = sample_configs_combined.sample_l7policy_tuple(
+            'reject_policy', sample_policy=3, reject_http_code=404)
+        listener = sample_configs_combined.sample_listener_tuple()._replace(
+            l7policies=[policy])
+        listeners = [
+            listener._replace(enabled=False),
+            listener._replace(load_balancer=listener.load_balancer._replace(
+                enabled=False))]
+        for disabled in listeners:
+            with self.subTest(listener=disabled):
+                rendered = self.jinja_cfg.build_config(
+                    sample_configs_combined.sample_amphora_tuple(), [disabled],
+                    tls_certs=None, haproxy_versions=('2', '1', '0'),
+                    amp_details=None)
+                self.assertNotIn('http-request deny', rendered)
+
     def test_escape_haproxy_config_string(self):
         self.assertEqual(self.jinja_cfg._escape_haproxy_config_string(
             'string_with_none'), 'string_with_none')
@@ -2276,6 +2353,7 @@ class TestHaproxyCfg(base.TestCase):
             constants.POOL_ALPN: True,
             lib_consts.PROTOCOL_PROMETHEUS: True,
             constants.INSECURE_FORK: True,
+            constants.L7POLICY_REJECT_HTTP_CODE: True,
             constants.SERVER_STATE_FILE: True
         }
         mock_render_loadbalancer_obj.assert_called_once_with(

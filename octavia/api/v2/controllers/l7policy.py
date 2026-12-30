@@ -246,7 +246,8 @@ class L7PolicyController(base.BaseController):
             self._auth_validate_action(context, project_id, constants.RBAC_PUT)
 
             l7policy_dict = validate.sanitize_l7policy_api_args(
-                l7policy.to_dict(render_unsets=False))
+                l7policy.to_dict(render_unsets=False),
+                current_action=db_l7policy.action)
             # Reset renamed attributes
             attr_val = l7policy_types.L7PolicyPUT._type_to_db_map.items()
             for attr, val in attr_val:

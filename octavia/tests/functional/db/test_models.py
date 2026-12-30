@@ -1606,6 +1606,28 @@ class TestDataModelManipulations(base.OctaviaDBTestBase, ModelTestMixin):
         l7p.update({'name': 'new_name'})
         self.assertEqual(l7p.name, 'new_name')
 
+    def test_dm_l7policy_update_request_headers(self):
+        headers = [{'operation': 'REMOVE', 'name': 'Cookie'}]
+        l7p = self.l7policy.to_data_model()
+        l7p.update({'action': constants.L7POLICY_ACTION_REDIRECT_TO_POOL,
+                    'request_headers': headers})
+        self.assertEqual(headers, l7p.request_headers)
+        l7p.update({'action': constants.L7POLICY_ACTION_REJECT})
+        self.assertIsNone(l7p.request_headers)
+
+    def test_dm_l7policy_update_reject_http_code(self):
+        l7p = self.l7policy.to_data_model()
+        l7p.update({'action': constants.L7POLICY_ACTION_REJECT,
+                    'reject_http_code': 404})
+        self.assertEqual(404, l7p.reject_http_code)
+        l7p.update({'name': 'renamed'})
+        self.assertEqual(404, l7p.reject_http_code)
+        l7p.update({'reject_http_code': None})
+        self.assertIsNone(l7p.reject_http_code)
+        l7p.update({'reject_http_code': 500})
+        l7p.update({'redirect_url': 'https://example.com/'})
+        self.assertIsNone(l7p.reject_http_code)
+
     def test_dm_l7policy_update_action_rdr_url_no_default_pool_link(self):
         l7p = self.l7policy2.to_data_model()
         listener = l7p.listener

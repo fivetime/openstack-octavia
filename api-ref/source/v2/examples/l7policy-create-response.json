@@ -13,6 +13,8 @@
             "provisioning_status": "PENDING_CREATE",
             "updated_at": "2017-06-24T23:30:05",
             "redirect_http_code": 301,
+            "reject_http_code": null,
+            "request_headers": null,
             "redirect_pool_id": null,
             "redirect_prefix": null,
             "redirect_url": "http://www.example.com",

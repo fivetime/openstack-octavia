@@ -103,6 +103,14 @@ class AmphoraProviderDriver(driver_base.ProviderDriver):
                 user_fault_string=msg,
                 operator_fault_string=msg)
 
+    def _validate_request_headers(self, l7policies):
+        if any(l7policy.request_headers for l7policy in l7policies or []):
+            msg = ('Amphora provider does not support request_headers on '
+                   'L7 policies.')
+            raise exceptions.UnsupportedOptionError(
+                user_fault_string=msg,
+                operator_fault_string=msg)
+
     # Load Balancer
     def create_vip_port(self, loadbalancer_id, project_id, vip_dictionary,
                         additional_vip_dicts):
@@ -148,6 +156,8 @@ class AmphoraProviderDriver(driver_base.ProviderDriver):
     # TODO(johnsom) convert this to octavia_lib constant flavor
     # once octavia is transitioned to use octavia_lib
     def loadbalancer_create(self, loadbalancer):
+        for listener in loadbalancer.listeners or []:
+            self._validate_request_headers(listener.l7policies)
         if loadbalancer.flavor == driver_dm.Unset:
             loadbalancer.flavor = None
         if loadbalancer.availability_zone == driver_dm.Unset:
@@ -220,6 +230,7 @@ class AmphoraProviderDriver(driver_base.ProviderDriver):
     def listener_create(self, listener):
         self._validate_listener_protocol(listener)
         self._validate_alpn_protocols(listener)
+        self._validate_request_headers(listener.l7policies)
         payload = {consts.LISTENER: listener.to_dict()}
         self._encrypt_listener_dict(payload[consts.LISTENER])
 
@@ -398,6 +409,7 @@ class AmphoraProviderDriver(driver_base.ProviderDriver):
 
     # L7 Policy
     def l7policy_create(self, l7policy):
+        self._validate_request_headers([l7policy])
         session = db_apis.get_session()
         with session.begin():
             db_listener = self.repositories.listener.get(
@@ -416,6 +428,7 @@ class AmphoraProviderDriver(driver_base.ProviderDriver):
         self.client.cast({}, 'delete_l7policy', **payload)
 
     def l7policy_update(self, old_l7policy, new_l7policy):
+        self._validate_request_headers([new_l7policy])
         l7policy_dict = new_l7policy.to_dict()
         if 'admin_state_up' in l7policy_dict:
             l7policy_dict['enabled'] = l7policy_dict.pop(consts.ADMIN_STATE_UP)

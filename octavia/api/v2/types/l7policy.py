@@ -45,6 +45,9 @@ class L7PolicyResponse(BaseL7PolicyType):
     updated_at = wtypes.wsattr(wtypes.datetime.datetime)
     tags = wtypes.wsattr(wtypes.ArrayType(wtypes.StringType()))
     redirect_http_code = wtypes.wsattr(wtypes.IntegerType())
+    reject_http_code = wtypes.wsattr(wtypes.IntegerType())
+    request_headers = wtypes.wsattr(
+        wtypes.ArrayType(wtypes.DictType(str, str)))
 
     @classmethod
     def from_db_obj(cls, db_obj):
@@ -103,6 +106,10 @@ class L7PolicyPOST(BaseL7PolicyType):
     tags = wtypes.wsattr(wtypes.ArrayType(wtypes.StringType(max_length=255)))
     redirect_http_code = wtypes.wsattr(
         wtypes.Enum(int, *constants.SUPPORTED_L7POLICY_REDIRECT_HTTP_CODES))
+    reject_http_code = wtypes.wsattr(
+        wtypes.IntegerType(minimum=400, maximum=599))
+    request_headers = wtypes.wsattr(
+        wtypes.ArrayType(wtypes.DictType(str, str)))
 
 
 class L7PolicyRootPOST(types.BaseType):
@@ -125,6 +132,10 @@ class L7PolicyPUT(BaseL7PolicyType):
     tags = wtypes.wsattr(wtypes.ArrayType(wtypes.StringType(max_length=255)))
     redirect_http_code = wtypes.wsattr(
         wtypes.Enum(int, *constants.SUPPORTED_L7POLICY_REDIRECT_HTTP_CODES))
+    reject_http_code = wtypes.wsattr(
+        wtypes.IntegerType(minimum=400, maximum=599))
+    request_headers = wtypes.wsattr(
+        wtypes.ArrayType(wtypes.DictType(str, str)))
 
 
 class L7PolicyRootPUT(types.BaseType):
@@ -150,3 +161,7 @@ class L7PolicySingleCreate(BaseL7PolicyType):
     tags = wtypes.wsattr(wtypes.ArrayType(wtypes.StringType(max_length=255)))
     redirect_http_code = wtypes.wsattr(
         wtypes.Enum(int, *constants.SUPPORTED_L7POLICY_REDIRECT_HTTP_CODES))
+    reject_http_code = wtypes.wsattr(
+        wtypes.IntegerType(minimum=400, maximum=599))
+    request_headers = wtypes.wsattr(
+        wtypes.ArrayType(wtypes.DictType(str, str)))

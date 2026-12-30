@@ -453,3 +453,8 @@ class HealthMessageIncomplete(OctaviaException):
 class VIPAddressConflict(APIException):
     msg = _('The VIP IP address is already in use: %(msg)s')
     code = 409
+
+
+class UnsupportedHAProxyVersion(OctaviaException):
+    message = _('HAProxy %(minimum_version)s or later is required for '
+                '%(feature)s.')

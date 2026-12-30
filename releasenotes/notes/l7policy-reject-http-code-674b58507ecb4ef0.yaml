@@ -1,0 +1,16 @@
+---
+features:
+  - |
+    Added support for ``reject_http_code`` on L7 policies with the ``REJECT``
+    action. The field accepts HTTP status codes from 400 to 599 and defaults
+    to 403. Setting it to ``null`` restores the default. Policy precedence and
+    the listener's response to unmatched requests remain unchanged.
+upgrade:
+  - |
+    Rejection codes other than 403 require an amphora image with HAProxy 2.2
+    or newer. Upgrade older amphorae before using this option. On older
+    versions, applying these codes to an enabled policy with rules fails.
+    For L7 policy or rule operations, the affected resource's provisioning
+    status is set to ``ERROR`` and its parents return to ``ACTIVE``. During
+    fully populated load balancer creation, this failure sets the load
+    balancer's provisioning status to ``ERROR``.

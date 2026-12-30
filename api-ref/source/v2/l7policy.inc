@@ -60,6 +60,8 @@ Response Parameters
    - redirect_pool_id: l7policy-redirect-pool_id
    - redirect_prefix: l7policy-redirect-prefix
    - redirect_url: l7policy-redirect-url
+   - reject_http_code: l7policy-reject-http-code
+   - request_headers: l7policy-request-headers
    - rules: l7policy-rule-ids
    - tags: tags
    - updated_at: updated_at
@@ -118,8 +120,13 @@ and query parameters, and return the default HTTP ``Moved Permanently
 (301)`` response code. Also, specify ``redirect_http_code`` to configure the needed HTTP
 response code, such as, 301, 302, 303, 307 and 308.
 
-L7 policies with ``action`` of ``REJECT`` will return a ``Forbidden (403)``
-response code to the requester.
+L7 policies with ``action`` of ``REJECT`` return
+``Forbidden (403)`` by default.
+Set ``reject_http_code`` to an integer from 400 to 599 to choose another
+response code.
+The response body is not configurable.
+This option does not change policy ordering or the response for requests that
+do not match a policy.
 
 .. note::
     Pools of type ``SCTP``, ``TCP`` or ``UDP`` cannot be used in L7
@@ -156,6 +163,8 @@ Request
    - redirect_pool_id: l7policy-redirect-pool_id-optional
    - redirect_prefix: l7policy-redirect-prefix-optional
    - redirect_url: l7policy-redirect-url-optional
+   - reject_http_code: l7policy-reject-http-code-optional
+   - request_headers: l7policy-request-headers-optional
    - tags: tags-optional
 
 Request Example
@@ -190,6 +199,8 @@ Response Parameters
    - redirect_pool_id: l7policy-redirect-pool_id
    - redirect_prefix: l7policy-redirect-prefix
    - redirect_url: l7policy-redirect-url
+   - reject_http_code: l7policy-reject-http-code
+   - request_headers: l7policy-request-headers
    - rules: l7policy-rule-ids
    - tags: tags
    - updated_at: updated_at
@@ -258,6 +269,8 @@ Response Parameters
    - redirect_pool_id: l7policy-redirect-pool_id
    - redirect_prefix: l7policy-redirect-prefix
    - redirect_url: l7policy-redirect-url
+   - reject_http_code: l7policy-reject-http-code
+   - request_headers: l7policy-request-headers
    - rules: l7policy-rule-ids
    - tags: tags
    - updated_at: updated_at
@@ -317,6 +330,8 @@ Request
    - redirect_pool_id: l7policy-redirect-pool_id-optional
    - redirect_prefix: l7policy-redirect-prefix-optional
    - redirect_url: l7policy-redirect-url-optional
+   - reject_http_code: l7policy-reject-http-code-optional
+   - request_headers: l7policy-request-headers-optional
    - tags: tags-optional
 
 Request Example
@@ -351,6 +366,8 @@ Response Parameters
    - redirect_pool_id: l7policy-redirect-pool_id
    - redirect_prefix: l7policy-redirect-prefix
    - redirect_url: l7policy-redirect-url
+   - reject_http_code: l7policy-reject-http-code
+   - request_headers: l7policy-request-headers
    - rules: l7policy-rule-ids
    - tags: tags
    - updated_at: updated_at

@@ -23,6 +23,7 @@ from oslo_utils import versionutils
 
 from octavia.common.config import cfg
 from octavia.common import constants
+from octavia.common import exceptions
 from octavia.common import utils as octavia_utils
 from octavia.common import validate
 from octavia.db import models
@@ -120,6 +121,8 @@ class JinjaTemplater:
         # haproxy 2.2 requires insecure-fork-wanted for PING healthchecks
         if versionutils.is_compatible("2.2.0", version, same_major=False):
             feature_compatibility[constants.INSECURE_FORK] = True
+            # The status form of http-request deny supports arbitrary codes.
+            feature_compatibility[constants.L7POLICY_REJECT_HTTP_CODE] = True
 
         return self.render_loadbalancer_obj(
             host_amphora, listeners, tls_certs=tls_certs,
@@ -180,6 +183,8 @@ class JinjaTemplater:
             listeners,
             tls_certs,
             feature_compatibility)
+        self._validate_reject_status_support(loadbalancer,
+                                             feature_compatibility)
         if not socket_path:
             socket_path = (f'{self.base_amp_path}/'
                            f'{listeners[0].load_balancer.id}.sock')
@@ -288,6 +293,21 @@ class JinjaTemplater:
             ret_value['global_connection_limit'] = (
                 constants.HAPROXY_MAX_MAXCONN)
         return ret_value
+
+    @staticmethod
+    def _validate_reject_status_support(loadbalancer, feature_compatibility):
+        if (not loadbalancer['enabled'] or feature_compatibility.get(
+                constants.L7POLICY_REJECT_HTTP_CODE)):
+            return
+        for listener in loadbalancer['listeners']:
+            if not listener['enabled']:
+                continue
+            for policy in listener['l7policies']:
+                if (policy['enabled'] and policy['l7rules'] and
+                        policy['reject_http_code'] not in (None, 403)):
+                    raise exceptions.UnsupportedHAProxyVersion(
+                        minimum_version='2.2',
+                        feature='L7 policy reject_http_code')
 
     def _transform_amphora(self, amphora, feature_compatibility):
         """Transform an amphora into an object that will
@@ -579,6 +599,9 @@ class JinjaTemplater:
                 l7policy.redirect_url, 'redirect_url', l7policy.id),
             'redirect_prefix': self._sanitize_url(
                 l7policy.redirect_prefix, 'redirect_prefix', l7policy.id),
+            'reject_http_code': (l7policy.reject_http_code
+                                 if l7policy.action ==
+                                 constants.L7POLICY_ACTION_REJECT else None),
             'enabled': l7policy.enabled
         }
         if (l7policy.redirect_pool and

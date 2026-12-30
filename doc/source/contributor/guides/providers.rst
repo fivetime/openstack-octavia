@@ -1364,6 +1364,11 @@ accepted.
 L7 Policy
 ---------
 
+Provider drivers must raise ``UnsupportedOptionError`` for create and update
+requests if they do not support the requested ``reject_http_code`` value or
+``request_headers``.
+The API passes an explicit ``null`` as ``None`` in the provider data model.
+
 Create
 ^^^^^^
 
@@ -1430,6 +1435,16 @@ contain the following:
 | redirect_url          | string | Requests matching this policy will be    |
 |                       |        | redirected to this URL. Only valid if    |
 |                       |        | action is REDIRECT_TO_URL.               |
++-----------------------+--------+------------------------------------------+
+| reject_http_code      | int    | The HTTP status code returned for a      |
+|                       |        | ``REJECT`` policy, from 400 to 599.      |
+|                       |        | Defaults to 403 when omitted or set to   |
+|                       |        | ``None``.                                |
++-----------------------+--------+------------------------------------------+
+| request_headers       | list   | Changes to the headers of forwarded      |
+|                       |        | requests, in order. Dictionaries with    |
+|                       |        | ``operation`` (``SET``, ``ADD``,         |
+|                       |        | ``REMOVE``), ``name`` and ``value``.     |
 +-----------------------+--------+------------------------------------------+
 | rules                 | list   | A list of l7rule objects.                |
 +-----------------------+--------+------------------------------------------+
@@ -1500,6 +1515,15 @@ contain the following:
 | redirect_url          | string | Requests matching this policy will be    |
 |                       |        | redirected to this URL. Only valid if    |
 |                       |        | action is REDIRECT_TO_URL.               |
++-----------------------+--------+------------------------------------------+
+| reject_http_code      | int    | The HTTP status code returned for a      |
+|                       |        | ``REJECT`` policy, from 400 to 599.      |
+|                       |        | ``Unset`` leaves the current value       |
+|                       |        | unchanged. ``None`` resets it to 403.    |
++-----------------------+--------+------------------------------------------+
+| request_headers       | list   | Changes to the headers of forwarded      |
+|                       |        | requests. Replaces the current list;     |
+|                       |        | ``None`` removes it.                     |
 +-----------------------+--------+------------------------------------------+
 
 The L7 policy will be in the ``PENDING_UPDATE`` provisioning_status when

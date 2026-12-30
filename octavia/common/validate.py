@@ -23,6 +23,7 @@ import ipaddress
 import re
 import typing
 
+from octavia_lib.common import constants as lib_consts
 from oslo_config import cfg
 from rfc3986 import uri_reference
 from rfc3986 import validators
@@ -247,7 +248,67 @@ def validate_l7rule_ssl_types(l7rule):
         raise exceptions.InvalidL7Rule(msg=msg)
 
 
-def sanitize_l7policy_api_args(l7policy, create=False):
+def l7policy_request_headers(headers):
+    """Validates the header changes of an L7 policy.
+
+    :param headers: List of dictionaries with operation, name and value
+    :returns: The list in the form it is stored, None when it is empty
+    """
+    if not headers:
+        return None
+    if len(headers) > constants.MAX_L7POLICY_REQUEST_HEADERS:
+        raise exceptions.InvalidL7PolicyArgs(
+            msg='request_headers can have at most %d entries' %
+                constants.MAX_L7POLICY_REQUEST_HEADERS)
+    protected = [name.lower() for name in
+                 constants.L7POLICY_PROTECTED_REQUEST_HEADERS]
+    result = []
+    size = 0
+    for header in headers:
+        header = {key: value for key, value in (header or {}).items()
+                  if value is not None}
+        operation = header.get('operation')
+        name = header.get('name') or ''
+        value = header.get('value')
+        unknown = set(header) - {'operation', 'name', 'value'}
+        if unknown:
+            raise exceptions.InvalidL7PolicyArgs(
+                msg='unknown key in request_headers: %s' %
+                    ', '.join(sorted(unknown)))
+        if operation not in lib_consts.SUPPORTED_L7POLICY_HEADER_OPERATIONS:
+            raise exceptions.InvalidL7PolicyArgs(
+                msg='the operation of a request_headers entry must be one '
+                    'of %s' % ', '.join(
+                        lib_consts.SUPPORTED_L7POLICY_HEADER_OPERATIONS))
+        # The token of RFC 9110
+        if not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", name):
+            raise exceptions.InvalidL7PolicyArgs(
+                msg='request_headers has an invalid header name')
+        if name.lower() in protected:
+            raise exceptions.InvalidL7PolicyArgs(
+                msg='request_headers cannot change the header %s' % name)
+        if operation == lib_consts.L7POLICY_HEADER_REMOVE:
+            if value is not None:
+                raise exceptions.InvalidL7PolicyArgs(
+                    msg='a REMOVE entry of request_headers takes no value')
+        # Printable ASCII without spaces at the ends: a control character
+        # could end the header and start another one.
+        elif not re.fullmatch(r'[!-~]([ -~]*[!-~])?', value or ''):
+            raise exceptions.InvalidL7PolicyArgs(
+                msg='the value of the header %s in request_headers must be '
+                    'printable ASCII and must not start or end with a '
+                    'space' % name)
+        size += len(name) + len(value or '')
+        result.append(header)
+    if size > constants.MAX_L7POLICY_REQUEST_HEADERS_SIZE:
+        raise exceptions.InvalidL7PolicyArgs(
+            msg='the names and values in request_headers can have at most '
+                '%d characters together' %
+                constants.MAX_L7POLICY_REQUEST_HEADERS_SIZE)
+    return result
+
+
+def sanitize_l7policy_api_args(l7policy, create=False, current_action=None):
     """Validate and make consistent L7Policy API arguments.
 
     This method is mainly meant to sanitize L7 Policy create and update
@@ -257,11 +318,14 @@ def sanitize_l7policy_api_args(l7policy, create=False):
     error if a redirect_url doesn't look like a URL.
 
     :param l7policy: The L7 Policy dictionary we are sanitizing / validating
+    :param current_action: The existing action for a partial update
     """
     if 'action' in l7policy.keys():
         if l7policy['action'] == constants.L7POLICY_ACTION_REJECT:
             l7policy.update({'redirect_url': None})
             l7policy.update({'redirect_pool_id': None})
+            l7policy.update({'redirect_prefix': None})
+            l7policy.update({'redirect_http_code': None})
             l7policy.pop('redirect_pool', None)
         elif l7policy['action'] == constants.L7POLICY_ACTION_REDIRECT_TO_URL:
             if not l7policy.get('redirect_url'):
@@ -332,6 +396,26 @@ def sanitize_l7policy_api_args(l7policy, create=False):
     # If we are creating, we need an action at this point
     if create and 'action' not in l7policy.keys():
         raise exceptions.InvalidL7PolicyAction(action='None')
+
+    action = l7policy.get('action', current_action)
+    if (l7policy.get('reject_http_code') is not None and
+            action != constants.L7POLICY_ACTION_REJECT):
+        raise exceptions.InvalidL7PolicyArgs(
+            msg='reject_http_code requires the REJECT action')
+    if ('action' in l7policy and
+            action != constants.L7POLICY_ACTION_REJECT):
+        l7policy['reject_http_code'] = None
+
+    if 'request_headers' in l7policy:
+        l7policy['request_headers'] = l7policy_request_headers(
+            l7policy['request_headers'])
+    if (l7policy.get('request_headers') and
+            action != constants.L7POLICY_ACTION_REDIRECT_TO_POOL):
+        raise exceptions.InvalidL7PolicyArgs(
+            msg='request_headers requires the REDIRECT_TO_POOL action')
+    if ('action' in l7policy and
+            action != constants.L7POLICY_ACTION_REDIRECT_TO_POOL):
+        l7policy['request_headers'] = None
 
     # See if we have anything left after that...
     if not l7policy.keys():

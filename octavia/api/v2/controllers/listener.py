@@ -479,6 +479,14 @@ class ListenersController(base.BaseController):
                 l7p['redirect_pool_id'] = pool_id
             l7policy.L7PolicyController()._graph_create(lock_session, l7p)
 
+        if l7policies:
+            # The listener was read before its policies existed, and the
+            # driver is given what is in this object.
+            lock_session.flush()
+            lock_session.expire_all()
+            db_listener = self.repositories.listener.get(
+                lock_session, id=db_listener.id)
+
         return db_listener
 
     def _validate_listener_PUT(self, listener, db_listener):

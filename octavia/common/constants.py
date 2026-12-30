@@ -257,6 +257,16 @@ DISTINGUISHED_NAME_FIELD_REGEX = lib_consts.DISTINGUISHED_NAME_FIELD_REGEX
 
 # For redirect, only codes 301, 302, 303, 307 and 308 are # supported.
 SUPPORTED_L7POLICY_REDIRECT_HTTP_CODES = [301, 302, 303, 307, 308]
+MAX_L7POLICY_REQUEST_HEADERS = 48
+# Names and values together. Proxies have a fixed buffer for the headers of
+# a request, so more than this could make every request fail.
+MAX_L7POLICY_REQUEST_HEADERS_SIZE = 4096
+# Changing these would break the request framing, or replace what the load
+# balancer itself tells the members (see insert_headers).
+L7POLICY_PROTECTED_REQUEST_HEADERS = [
+    'Connection', 'Content-Length', 'Host', 'Keep-Alive', 'Proxy-Connection',
+    'TE', 'Trailer', 'Transfer-Encoding', 'Upgrade',
+    *SUPPORTED_HTTP_HEADERS, *SUPPORTED_SSL_HEADERS]
 
 SUPPORTED_HTTP_VERSIONS = [1.0, 1.1]
 
@@ -834,6 +844,7 @@ HTTP_REUSE = 'has_http_reuse'
 SERVER_STATE_FILE = 'has_server_state_file'
 POOL_ALPN = 'has_pool_alpn'
 INSECURE_FORK = 'requires_insecure_fork'
+L7POLICY_REJECT_HTTP_CODE = 'has_l7policy_reject_http_code'
 
 # TODO(johnsom) convert these to octavia_lib constants
 # once octavia is transitioned to use octavia_lib

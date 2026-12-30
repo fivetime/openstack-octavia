@@ -1935,7 +1935,8 @@ class L7PolicyRepository(BaseRepository):
 
         model_kwargs.update(listener_id=l7policy_db.listener_id)
         l7policy = self.model_class(
-            **validate.sanitize_l7policy_api_args(model_kwargs))
+            **validate.sanitize_l7policy_api_args(
+                model_kwargs, current_action=l7policy_db.action))
         self._validate_l7policy_pool_data(session, l7policy)
 
         if l7policy.action:

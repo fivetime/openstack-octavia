@@ -1,0 +1,6 @@
+---
+fixes:
+  - |
+    Fixed the creation of a fully populated load balancer not telling the
+    provider driver about the L7 policies of its listeners, so that a driver
+    could not refuse the options it does not support.

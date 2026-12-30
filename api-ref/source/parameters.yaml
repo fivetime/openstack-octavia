@@ -1009,6 +1009,58 @@ l7policy-redirect-url-optional:
   in: body
   required: false
   type: string
+l7policy-reject-http-code:
+  description: |
+    The HTTP response code for requests matching a ``REJECT`` policy.
+    Valid values range from 400 to 599. A ``null`` value uses 403.
+    This field is ``null`` for other actions.
+  in: body
+  min_version: 2.32
+  required: true
+  type: integer
+l7policy-reject-http-code-optional:
+  description: |
+    The HTTP response code for requests matching this policy.
+    A non-null value is valid only when ``action`` is ``REJECT`` and must
+    range from 400 to 599. On creation, omitting the field or setting it
+    to ``null`` uses 403. On update, omitting it preserves the value and
+    setting it to ``null`` restores 403. Changing to another action clears
+    the field. Amphora requires HAProxy 2.2 or later for codes other than 403.
+  in: body
+  min_version: 2.32
+  required: false
+  type: integer
+l7policy-request-headers:
+  description: |
+    The changes made to the headers of the requests this policy forwards, in
+    order. A list of JSON objects with the keys ``operation``, ``name`` and
+    ``value``. ``null`` when there are none.
+  in: body
+  min_version: 2.33
+  required: true
+  type: array
+l7policy-request-headers-optional:
+  description: |
+    Changes to make to the headers of the requests this policy forwards, in
+    order, before they are sent to a member. Valid only when ``action`` is
+    ``REDIRECT_TO_POOL``. A list of JSON objects with the following keys:
+
+    - ``operation``: ``SET`` replaces the header, or adds it when the request
+      has none. ``ADD`` adds one more. ``REMOVE`` removes all of that name.
+    - ``name``: The header name.
+    - ``value``: Printable ASCII, sent to the member exactly as given.
+      Required for ``SET`` and ``ADD``, not allowed for ``REMOVE``.
+
+    There can be at most 48 entries, and all names and values together can
+    have at most 4096 characters. Headers that control the connection or the
+    length of the request, ``Host``, and the headers of ``insert_headers``
+    cannot be changed. On update, the list replaces the current one, and an
+    empty list or ``null`` removes it. Changing to another action also removes
+    it. Not all providers support this field.
+  in: body
+  min_version: 2.33
+  required: false
+  type: array
 l7policy-rule-ids:
   description: |
     List of associated L7 rule IDs.
