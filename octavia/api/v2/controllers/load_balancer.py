@@ -820,6 +820,22 @@ class LoadBalancersController(base.BaseController):
             raise exceptions.QuotaException(
                 resource=data_models.Listener._name())
 
+        # The policies and rules the listeners bring are created without
+        # another check
+        l7policies = [l7p for li in listeners
+                      for l7p in li.get('l7policies') or []]
+        l7rules = sum(len(l7p.get('rules') or []) for l7p in l7policies)
+        if l7policies and self.repositories.check_quota_met(
+                session, data_models.L7Policy, db_lb.project_id,
+                count=len(l7policies)):
+            raise exceptions.QuotaException(
+                resource=data_models.L7Policy._name())
+        if l7rules and self.repositories.check_quota_met(
+                session, data_models.L7Rule, db_lb.project_id,
+                count=l7rules):
+            raise exceptions.QuotaException(
+                resource=data_models.L7Rule._name())
+
         # Now create all of the listeners
         new_lists = []
         for li in listeners:

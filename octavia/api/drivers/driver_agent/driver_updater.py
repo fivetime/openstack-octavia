@@ -19,11 +19,13 @@ from octavia_lib.common import constants as lib_consts
 from oslo_config import cfg
 from oslo_log import log as logging
 from oslo_utils import excutils
+from sqlalchemy import orm
 from sqlalchemy.orm import exc as sa_exception
 
 from octavia.api.drivers.driver_agent import event_relay
 from octavia.common import constants as consts
 from octavia.common import data_models
+from octavia.common import exceptions
 from octavia.common import utils
 from octavia.db import api as db_apis
 from octavia.db import models
@@ -66,25 +68,27 @@ def _event_type(object_name, prev_status, new_status):
     return None
 
 
-def _parent_lb_id(object_name, obj):
+def _parent_lb_id(session, object_name, obj):
     """Find the load balancer an object belongs to."""
-    try:
-        if object_name == consts.LOADBALANCERS:
-            return obj.id
-        if object_name in (lib_consts.LISTENERS, consts.POOLS):
-            return obj.load_balancer_id
-        if object_name in (consts.MEMBERS, consts.HEALTHMONITORS):
-            return obj.pool.load_balancer_id
-        if object_name == consts.L7POLICIES:
-            return obj.listener.load_balancer_id
-        if object_name == consts.L7RULES:
-            return obj.l7policy.listener.load_balancer_id
-    except AttributeError:
-        return None
+    if object_name == consts.LOADBALANCERS:
+        return obj.id
+    if object_name in (lib_consts.LISTENERS, consts.POOLS):
+        return obj.load_balancer_id
+    if object_name in (consts.MEMBERS, consts.HEALTHMONITORS):
+        return session.query(models.Pool.load_balancer_id).filter_by(
+            id=obj.pool_id).scalar()
+    if object_name == consts.L7POLICIES:
+        return session.query(models.Listener.load_balancer_id).filter_by(
+            id=obj.listener_id).scalar()
+    if object_name == consts.L7RULES:
+        return session.query(models.Listener.load_balancer_id).join(
+            models.L7Policy,
+            models.L7Policy.listener_id == models.Listener.id).filter(
+                models.L7Policy.id == obj.l7policy_id).scalar()
     return None
 
 
-def _event_payload(object_name, obj):
+def _event_payload(object_name, obj, lb_id):
     """Render an object for its lifecycle event, without secrets."""
     name = _EVENT_OBJECTS[object_name]
     payload = {
@@ -95,7 +99,7 @@ def _event_payload(object_name, obj):
         'admin_state_up': obj.enabled,
         'provisioning_status': obj.provisioning_status,
         'operating_status': obj.operating_status,
-        'loadbalancer_id': _parent_lb_id(object_name, obj),
+        'loadbalancer_id': lb_id,
     }
     if object_name == consts.LOADBALANCERS:
         vip = obj.vip
@@ -269,8 +273,12 @@ class DriverUpdater:
                                          prov_status)
                 if event_type is None:
                     return None
-                obj = repo.get(self.db_session, id=record_id)
-                return (event_type, _event_payload(object_name, obj),
+                # The row alone: repo.get() reads the whole load balancer
+                # around it, once for every object of a report.
+                obj = self.db_session.query(repo.model_class).options(
+                    orm.lazyload('*')).filter_by(id=record_id).first()
+                lb_id = _parent_lb_id(self.db_session, object_name, obj)
+                return (event_type, _event_payload(object_name, obj, lb_id),
                         prev_status)
         except Exception as e:
             LOG.warning('Could not prepare the event for %(name)s %(id)s: '
@@ -296,6 +304,18 @@ class DriverUpdater:
                         {'id': record_id, 'err': e})
             return None
         return event if claimed else None
+
+    def _write(self, repo, record_id, record_kwargs):
+        if repo.model_class not in (models.L7Policy, models.L7Rule):
+            repo.update(self.db_session, record_id, **record_kwargs)
+            return
+        # Their repositories read the whole load balancer to write a row.
+        found = self.db_session.query(repo.model_class).filter_by(
+            id=record_id).update(record_kwargs, synchronize_session=False)
+        if not found:
+            raise exceptions.NotFound(
+                resource=repo.model_class.__data_model__._name(),
+                id=record_id)
 
     @staticmethod
     def _send_event(event, record_kwargs, prov_status):
@@ -359,9 +379,10 @@ class DriverUpdater:
                         # children and no VIP port.
                         # DELETED is terminal, never move a load balancer
                         # out of it, and do not announce such a report.
-                        db_lb = repo.get(self.db_session, id=record_id)
-                        if (db_lb is None or
-                                db_lb.provisioning_status == consts.DELETED):
+                        lb_status = self.db_session.query(
+                            repo.model_class.provisioning_status).filter_by(
+                                id=record_id).scalar()
+                        if lb_status in (None, consts.DELETED):
                             LOG.warning('Ignoring status update %(status)s '
                                         'for load balancer %(id)s, it is '
                                         'already deleted.',
@@ -374,8 +395,7 @@ class DriverUpdater:
                     event = self._claim_event(repo, record_id, event,
                                               prov_status)
                     if record_kwargs:
-                        repo.update(self.db_session, record_id,
-                                    **record_kwargs)
+                        self._write(repo, record_id, record_kwargs)
             self._send_event(event, record_kwargs, prov_status)
         except Exception as e:
             # We need to raise a failure here to notify the driver it is

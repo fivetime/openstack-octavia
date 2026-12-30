@@ -1,0 +1,7 @@
+---
+fixes:
+  - |
+    L7 policies and L7 rules created together with their load balancer, and
+    L7 rules created together with their L7 policy, now count against the
+    quota of the project. Such a request is refused when it would exceed the
+    quota. They were created without a check and not counted before.

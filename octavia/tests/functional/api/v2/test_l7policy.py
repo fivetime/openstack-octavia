@@ -1116,6 +1116,16 @@ class TestL7Policy(base.BaseAPITest):
                     'redirect_url': 'http://a.com'}
         self.post(self.L7POLICIES_PATH, self._build_body(l7policy), status=403)
 
+    def test_create_with_rules_over_quota(self):
+        self.start_quota_mock(data_models.L7Rule)
+        l7policy = {'listener_id': self.listener_id,
+                    'action': constants.L7POLICY_ACTION_REJECT,
+                    'rules': [{'type': constants.L7RULE_TYPE_PATH,
+                               'compare_type':
+                                   constants.L7RULE_COMPARE_TYPE_STARTS_WITH,
+                               'value': '/a'}]}
+        self.post(self.L7POLICIES_PATH, self._build_body(l7policy), status=403)
+
     def test_negative_create_prometheus_listener(self):
         prometheus_listener = self.create_listener(
             lib_consts.PROTOCOL_PROMETHEUS, 8123, lb_id=self.lb_id)
