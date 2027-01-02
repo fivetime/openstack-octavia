@@ -1,0 +1,14 @@
+---
+upgrade:
+  - |
+    The driver agent serves status, statistics and get requests with
+    worker processes that stay, instead of one process forked for each
+    request. Their number is set with ``[driver_agent] status_workers``
+    (4), ``stats_workers`` (2) and ``get_workers`` (4); each worker keeps a
+    database connection. The options ``status_max_processes``,
+    ``stats_max_processes``, ``get_max_processes`` and
+    ``max_process_warning_percent`` are removed.
+fixes:
+  - |
+    A request of a provider to the driver agent no longer pays for a new
+    process and a new database connection, about 0.3 seconds each.

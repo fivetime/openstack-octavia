@@ -16,7 +16,6 @@
 import errno
 import os
 import socketserver
-import threading
 
 from oslo_config import cfg
 from oslo_log import log as logging
@@ -25,6 +24,7 @@ from oslo_serialization import jsonutils
 from octavia.api.drivers.driver_agent import driver_get
 from octavia.api.drivers.driver_agent import driver_updater
 from octavia.api.drivers.driver_agent import event_relay
+from octavia.api.drivers.driver_agent import worker_pool
 from octavia.i18n import _
 
 
@@ -126,11 +126,6 @@ class GetRequestHandler(socketserver.BaseRequestHandler):
             LOG.exception("Error while sending data.")
 
 
-class ForkingUDSServer(socketserver.ForkingMixIn,
-                       socketserver.UnixStreamServer):
-    pass
-
-
 def _cleanup_socket_file(filename):
     # Remove the socket file if it already exists
     try:
@@ -140,63 +135,39 @@ def _cleanup_socket_file(filename):
             raise
 
 
-def status_listener(exit_event):
-    _cleanup_socket_file(CONF.driver_agent.status_socket_path)
+def _serve(path, handler, workers, timeout, exit_event, name):
+    _cleanup_socket_file(path)
+    pool = worker_pool.WorkerPool(path, handler, workers, timeout)
+    try:
+        pool.start()
+        pool.watch(exit_event)
+        LOG.info('Waiting for driver %s listener to shutdown...', name)
+    finally:
+        pool.stop()
+    LOG.info('Driver %s listener shutdown finished.', name)
+    _cleanup_socket_file(path)
 
-    # Started before the server so that every forked handler inherits it.
+
+def status_listener(exit_event):
+    # Started before the workers so that each of them inherits it.
     relay = event_relay.EventRelay()
     relay.start()
     try:
-        with ForkingUDSServer(CONF.driver_agent.status_socket_path,
-                              StatusRequestHandler) as server:
-            server.timeout = CONF.driver_agent.status_request_timeout
-            server.max_children = CONF.driver_agent.status_max_processes
-
-            threading.Thread(target=server.serve_forever).start()
-
-            exit_event.wait()
-
-            LOG.info('Waiting for driver status listener to shutdown...')
-            server.shutdown()
-            LOG.info('Driver status listener shutdown finished.')
+        _serve(CONF.driver_agent.status_socket_path, StatusRequestHandler,
+               CONF.driver_agent.status_workers,
+               CONF.driver_agent.status_request_timeout, exit_event, 'status')
     finally:
-        # Leaving the with block waited for the handlers to exit.
+        # The workers have ended by now.
         relay.stop()
-    _cleanup_socket_file(CONF.driver_agent.status_socket_path)
 
 
 def stats_listener(exit_event):
-    _cleanup_socket_file(CONF.driver_agent.stats_socket_path)
-
-    with ForkingUDSServer(CONF.driver_agent.stats_socket_path,
-                          StatsRequestHandler) as server:
-        server.timeout = CONF.driver_agent.stats_request_timeout
-        server.max_children = CONF.driver_agent.stats_max_processes
-
-        threading.Thread(target=server.serve_forever).start()
-
-        exit_event.wait()
-
-        LOG.info('Waiting for driver statistics listener to shutdown...')
-        server.shutdown()
-        LOG.info('Driver statistics listener shutdown finished.')
-    _cleanup_socket_file(CONF.driver_agent.stats_socket_path)
+    _serve(CONF.driver_agent.stats_socket_path, StatsRequestHandler,
+           CONF.driver_agent.stats_workers,
+           CONF.driver_agent.stats_request_timeout, exit_event, 'statistics')
 
 
 def get_listener(exit_event):
-    _cleanup_socket_file(CONF.driver_agent.get_socket_path)
-
-    with ForkingUDSServer(CONF.driver_agent.get_socket_path,
-                          GetRequestHandler) as server:
-        server.timeout = CONF.driver_agent.get_request_timeout
-        server.max_children = CONF.driver_agent.get_max_processes
-
-        threading.Thread(target=server.serve_forever).start()
-
-        exit_event.wait()
-
-        LOG.info('Waiting for driver get listener to shutdown...')
-        server.shutdown()
-        LOG.info('Driver get listener shutdown finished.')
-    _cleanup_socket_file(CONF.driver_agent.get_socket_path)
-    LOG.info("UDS server was closed and socket was cleaned up.")
+    _serve(CONF.driver_agent.get_socket_path, GetRequestHandler,
+           CONF.driver_agent.get_workers,
+           CONF.driver_agent.get_request_timeout, exit_event, 'get')

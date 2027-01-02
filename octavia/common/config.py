@@ -881,30 +881,25 @@ driver_agent_opts = [
                default=5,
                help=_('Time, in seconds, to wait for a status update '
                       'request.')),
-    cfg.IntOpt('status_max_processes',
-               default=50,
-               help=_('Maximum number of concurrent processes to use '
-                      'servicing status updates.')),
+    cfg.IntOpt('status_workers',
+               default=4, min=1,
+               help=_('Number of processes that serve status updates. Each '
+                      'keeps a database connection.')),
     cfg.IntOpt('stats_request_timeout',
                default=5,
                help=_('Time, in seconds, to wait for a statistics update '
                       'request.')),
-    cfg.IntOpt('stats_max_processes',
-               default=50,
-               help=_('Maximum number of concurrent processes to use '
-                      'servicing statistics updates.')),
+    cfg.IntOpt('stats_workers',
+               default=2, min=1,
+               help=_('Number of processes that serve statistics updates. '
+                      'Each keeps a database connection.')),
     cfg.IntOpt('get_request_timeout',
                default=5,
                help=_('Time, in seconds, to wait for a get request.')),
-    cfg.IntOpt('get_max_processes',
-               default=50,
-               help=_('Maximum number of concurrent processes to use '
-                      'servicing get requests.')),
-    cfg.FloatOpt('max_process_warning_percent',
-                 default=0.75, min=0.01, max=0.99,
-                 help=_('Percentage of max_processes (both status and stats) '
-                        'in use to start logging warning messages about an '
-                        'overloaded driver-agent.')),
+    cfg.IntOpt('get_workers',
+               default=4, min=1,
+               help=_('Number of processes that serve get requests. Each '
+                      'keeps a database connection.')),
     cfg.IntOpt('provider_agent_shutdown_timeout',
                default=60,
                help=_('The time, in seconds, to wait for provider agents '
