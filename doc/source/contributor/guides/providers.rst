@@ -1979,10 +1979,8 @@ unchanged.
 
 .. note::
 
-  If the driver-agent exceeds its configured `status_max_processes` this call
-  may block while it waits for a status process slot to become available.
-  The operator will be notified if the driver-agent approaches or reaches
-  the configured limit.
+  Requests are served by the `status_workers` processes of the driver-agent. While
+  all of them are busy this call waits for one to become free.
 
 provisioning_status: status associated with lifecycle of the
 resource. See `Octavia Provisioning Status Codes <https://docs.openstack.org/api-ref/load-balancer/v2/index.html#provisioning-status-codes>`_.
@@ -2036,10 +2034,8 @@ remain unchanged.
 
 .. note::
 
-  If the driver-agent exceeds its configured `stats_max_processes` this call
-  may block while it waits for a stats process slot to become available.
-  The operator will be notified if the driver-agent approaches or reaches
-  the configured limit.
+  Requests are served by the `stats_workers` processes of the driver-agent. While
+  all of them are busy this call waits for one to become free.
 
 The general form of the input dictionary is a list of listener statistics:
 
